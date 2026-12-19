@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="#10D97E" role="img" aria-label="Trevo de cinco folhas">
+  <!-- 5 pétalas em rotação de 72° ao redor do centro (16,16) -->
+  <path d="M16 3 C14 3 12 5 12 8 C12 11 14 13 16 14 C18 13 20 11 20 8 C20 5 18 3 16 3 Z"/>
+  <path d="M16 3 C14 3 12 5 12 8 C12 11 14 13 16 14 C18 13 20 11 20 8 C20 5 18 3 16 3 Z" transform="rotate(72 16 16)"/>
+  <path d="M16 3 C14 3 12 5 12 8 C12 11 14 13 16 14 C18 13 20 11 20 8 C20 5 18 3 16 3 Z" transform="rotate(144 16 16)"/>
+  <path d="M16 3 C14 3 12 5 12 8 C12 11 14 13 16 14 C18 13 20 11 20 8 C20 5 18 3 16 3 Z" transform="rotate(216 16 16)"/>
+  <path d="M16 3 C14 3 12 5 12 8 C12 11 14 13 16 14 C18 13 20 11 20 8 C20 5 18 3 16 3 Z" transform="rotate(288 16 16)"/>
+  <!-- Núcleo: fecha o pequeno vão central entre as pétalas -->
+  <circle cx="16" cy="16" r="2.2"/>
+</svg>

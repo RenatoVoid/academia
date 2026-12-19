@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alunos — PersonalApp</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/clover.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/design-system.css">
+  <link rel="stylesheet" href="/css/layout.css">
+</head>
+<body data-page="students">
+  <header class="navbar" id="navbar"></header>
+  <div class="app-body">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="content">
+      <div class="content__header">
+        <div>
+          <h1 class="content__title">Alunos</h1>
+          <p class="content__subtitle">Gerencie seus alunos</p>
+        </div>
+        <button class="btn btn--primary" type="button" id="new-student-btn">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round"
+               aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          Novo aluno
+        </button>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar__search">
+          <svg class="toolbar__search-icon" viewBox="0 0 24 24" width="16" height="16"
+               fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="M21 21l-4.35-4.35"/>
+          </svg>
+          <input class="input toolbar__search-input" id="search-input" type="search"
+                 placeholder="Buscar por nome ou e-mail…" autocomplete="off"
+                 aria-label="Buscar alunos">
+        </div>
+        <select class="select toolbar__filter" id="status-filter"
+                aria-label="Filtrar por status">
+          <option value="all">Todos</option>
+          <option value="ativo">Ativos</option>
+          <option value="inativo">Inativos</option>
+          <option value="em-risco">Em risco</option>
+        </select>
+      </div>
+
+      <div class="loading-state" id="loading-state">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="text-muted">Carregando alunos…</p>
+      </div>
+
+      <div class="table-wrapper hidden" id="table-wrapper">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>E-mail</th>
+              <th>Status</th>
+              <th>Último treino</th>
+              <th class="table__actions"><span class="sr-only">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+
+      <div class="empty-state hidden" id="empty-state"></div>
+    </main>
+  </div>
+
+  <script type="module" src="/js/layout.js"></script>
+  <script type="module" src="/js/students.js"></script>
+</body>
+</html>

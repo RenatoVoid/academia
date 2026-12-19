@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Área do aluno — PersonalApp</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/clover.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/design-system.css">
+  <link rel="stylesheet" href="/css/layout.css">
+</head>
+<body data-page="student-view">
+  <!-- Área pública: não usa o shell do personal (sem sidebar).
+       Navbar estática, mais enxuta. -->
+  <header class="navbar">
+    <div class="navbar__brand">
+      <a href="/" class="navbar__logo" aria-label="PersonalApp">
+        <img src="/assets/clover.svg" alt="" class="navbar__clover" width="28" height="28">
+        <span class="navbar__name">PersonalApp</span>
+      </a>
+    </div>
+    <div class="navbar__right">
+      <span class="badge badge--info">Área do aluno</span>
+    </div>
+  </header>
+
+  <main class="content" style="max-width: 820px; margin: 0 auto;">
+    <div class="content__header">
+      <div>
+        <h1 class="content__title">Seu treino</h1>
+        <p class="content__subtitle">Visualize o treino ativo, marque séries como feitas e deixe um comentário</p>
+      </div>
+    </div>
+
+    <div class="placeholder">
+      <div class="placeholder__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 11l3 3L22 4"/>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+        </svg>
+      </div>
+      <h2 class="placeholder__title">Em breve</h2>
+      <p class="placeholder__text">
+        Esta é a área pública do aluno. Ele vai ver apenas o treino com status
+        <strong>ativo</strong>, marcar cada série como concluída, informar a carga usada
+        e enviar um comentário ao personal.
+      </p>
+    </div>
+  </main>
+</body>
+</html>
