@@ -13,12 +13,14 @@ import {
   reactivateStudent
 } from './mock-api.js';
 import { openModal } from './modal.js';
+import { openConfirm } from './confirm.js';
 import { toast } from './toast.js';
 
 /* ---------- Estado ---------- */
 
 let allStudents = [];
 let isInitialLoad = true;
+let pendingEditId = null; // ?aluno=ID (busca rápida): abre o modal de edição após carregar
 const filters = { query: '', status: 'all' }; // status: 'all' | 'ativo' | 'inativo' | 'em-risco'
 
 /* ---------- Refs de DOM ---------- */
@@ -31,6 +33,7 @@ const ICONS = {
   edit: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>`,
   archive: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>`,
   reactivate: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+  eye: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>`,
   users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
   search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>`,
   warning: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`
@@ -43,6 +46,12 @@ const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPE_MAP[
 
 const normalize = (s) =>
   String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return parts.slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+}
 
 // Regra oficial: em risco é DERIVADO — aluno ativo com 7+ dias
 // sem treinar. Não é um status armazenado.
@@ -133,20 +142,26 @@ function renderTable(students) {
         : '';
       const archiveBtn =
         s.status === 'ativo'
-          ? `<button class="btn btn--ghost btn--sm" type="button" data-action="archive" data-id="${s.id}" title="Arquivar" aria-label="Arquivar ${escapeHtml(s.name)}">${ICONS.archive}</button>`
-          : `<button class="btn btn--ghost btn--sm" type="button" data-action="reactivate" data-id="${s.id}" title="Reativar" aria-label="Reativar ${escapeHtml(s.name)}">${ICONS.reactivate}</button>`;
+          ? `<button class="btn btn--ghost btn--sm" type="button" data-action="archive" data-id="${s.id}" title="Arquivar" aria-label="Arquivar ${escapeHtml(s.name)}">${ICONS.archive}<span class="table-action__label">Arquivar</span></button>`
+          : `<button class="btn btn--ghost btn--sm" type="button" data-action="reactivate" data-id="${s.id}" title="Reativar" aria-label="Reativar ${escapeHtml(s.name)}">${ICONS.reactivate}<span class="table-action__label">Reativar</span></button>`;
 
       return `
         <tr data-id="${s.id}">
-          <td>
-            <div class="font-medium">${escapeHtml(s.name)}</div>
-            ${goalLine}
+          <td class="student-cell-main">
+            <div class="student-name-cell">
+              <span class="avatar avatar--sm" aria-hidden="true">${escapeHtml(initials(s.name))}</span>
+              <div class="student-name-cell__text">
+                <div class="font-medium">${escapeHtml(s.name)}</div>
+                ${goalLine}
+              </div>
+            </div>
           </td>
-          <td>${emailCell}</td>
-          <td><span class="badge ${badge.cls}">${badge.label}</span></td>
-          <td class="text-mono">${formatLastWorkout(s.last_workout_days_ago)}</td>
+          <td data-label="E-mail">${emailCell}</td>
+          <td data-label="Status"><span class="badge ${badge.cls}">${badge.label}</span></td>
+          <td data-label="Último treino" class="text-mono">${formatLastWorkout(s.last_workout_days_ago)}</td>
           <td class="table__actions">
-            <button class="btn btn--ghost btn--sm" type="button" data-action="edit" data-id="${s.id}" title="Editar" aria-label="Editar ${escapeHtml(s.name)}">${ICONS.edit}</button>
+            <a class="btn btn--ghost btn--sm" href="/student-view?student=${s.id}" target="_blank" rel="noopener" title="Abrir área do aluno" aria-label="Abrir área do aluno de ${escapeHtml(s.name)}">${ICONS.eye}<span class="table-action__label">Área</span></a>
+            <button class="btn btn--ghost btn--sm" type="button" data-action="edit" data-id="${s.id}" title="Editar" aria-label="Editar ${escapeHtml(s.name)}">${ICONS.edit}<span class="table-action__label">Editar</span></button>
             ${archiveBtn}
           </td>
         </tr>
@@ -160,7 +175,8 @@ function renderEmpty(kind) {
     refs.empty.innerHTML = `
       <div class="empty-state__icon" aria-hidden="true">${ICONS.users}</div>
       <h2 class="empty-state__title">Nenhum aluno cadastrado</h2>
-      <p class="empty-state__text">Clique em <strong>Novo aluno</strong> para adicionar o primeiro.</p>
+      <p class="empty-state__text">Cadastre o primeiro aluno para montar treinos, acompanhar registros e responder comentários.</p>
+      <button class="btn btn--primary btn--sm" type="button" id="empty-new-student-btn">Cadastrar primeiro aluno</button>
     `;
   } else {
     refs.empty.innerHTML = `
@@ -174,6 +190,7 @@ function renderEmpty(kind) {
       filters.status = 'all';
       refs.search.value = '';
       refs.filter.value = 'all';
+      syncStatusUrl();
       render();
     });
   }
@@ -187,6 +204,14 @@ async function refresh() {
     allStudents = await getStudents();
     isInitialLoad = false;
     render();
+
+    // Deep link da busca rápida: /students?aluno=3 abre o aluno para editar.
+    if (pendingEditId != null) {
+      const id = pendingEditId;
+      pendingEditId = null;
+      const target = allStudents.find((s) => s.id === id);
+      if (target) openStudentForm(target);
+    }
   } catch (err) {
     console.error('[students] Falha ao carregar:', err);
     isInitialLoad = false;
@@ -365,45 +390,24 @@ function openStudentForm(student) {
 
 /* ---------- Arquivar / Reativar ---------- */
 
+// A confirmação em si (modal, loading, erro, fechar) vem de confirm.js.
 function openArchiveConfirm(student) {
-  const modal = openModal({ title: 'Arquivar aluno', size: 'sm' });
-  modal.body.innerHTML = `
-    <p class="text-secondary">
+  openConfirm({
+    title: 'Arquivar aluno',
+    message: `
       Ao arquivar <strong class="text-primary">${escapeHtml(student.name)}</strong>,
       o aluno será marcado como <strong>inativo</strong> e não aparecerá mais
       na lista de ativos. Você pode reativá-lo depois.
-    </p>
-  `;
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'btn btn--secondary';
-  cancelBtn.textContent = 'Cancelar';
-  cancelBtn.addEventListener('click', modal.close);
-
-  const confirmBtn = document.createElement('button');
-  confirmBtn.type = 'button';
-  confirmBtn.className = 'btn btn--danger';
-  confirmBtn.textContent = 'Arquivar';
-
-  confirmBtn.addEventListener('click', async () => {
-    confirmBtn.disabled = true;
-    confirmBtn.textContent = 'Arquivando…';
-    try {
+    `,
+    confirmLabel: 'Arquivar',
+    loadingLabel: 'Arquivando…',
+    danger: true,
+    onConfirm: async () => {
       await archiveStudent(student.id);
-      modal.close();
       toast({ message: 'Aluno arquivado.', type: 'success' });
       await refresh();
-    } catch (err) {
-      console.error('[students] Falha ao arquivar:', err);
-      confirmBtn.disabled = false;
-      confirmBtn.textContent = 'Arquivar';
-      toast({ message: err.message || 'Erro ao arquivar.', type: 'error' });
     }
   });
-
-  modal.footer.appendChild(cancelBtn);
-  modal.footer.appendChild(confirmBtn);
 }
 
 async function handleReactivate(student) {
@@ -439,6 +443,15 @@ function onTableClick(e) {
   }
 }
 
+/* ---------- Deep link do filtro (?status=em-risco) ---------- */
+
+function syncStatusUrl() {
+  const url = new URL(window.location.href);
+  if (filters.status === 'all') url.searchParams.delete('status');
+  else url.searchParams.set('status', filters.status);
+  window.history.replaceState(null, '', url);
+}
+
 /* ---------- Init ---------- */
 
 function init() {
@@ -452,6 +465,41 @@ function init() {
     loading: document.getElementById('loading-state')
   };
 
+  const params = new URLSearchParams(window.location.search);
+  const initialStatus = params.get('status');
+  if (['ativo', 'inativo', 'em-risco'].includes(initialStatus)) {
+    filters.status = initialStatus;
+    refs.filter.value = initialStatus;
+  }
+
+  // Deep links da busca rápida:
+  //   ?buscar=Ana   → pré-preenche a busca
+  //   ?aluno=3      → abre o modal de edição do aluno após carregar
+  //   ?novo=1       → abre o modal de novo aluno
+  const initialQuery = params.get('buscar') || params.get('q');
+  if (initialQuery) {
+    filters.query = initialQuery;
+    refs.search.value = initialQuery;
+  }
+  const editId = Number(params.get('aluno'));
+  const wantsNew = params.get('novo') === '1';
+  let cleanUrl = false;
+
+  if (Number.isInteger(editId) && editId > 0) {
+    pendingEditId = editId;
+    params.delete('aluno');
+    cleanUrl = true;
+  }
+  if (wantsNew) {
+    params.delete('novo');
+    cleanUrl = true;
+  }
+  if (cleanUrl) {
+    const qs = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+    if (wantsNew) openStudentForm(null);
+  }
+
   refs.newBtn.addEventListener('click', () => openStudentForm(null));
   refs.search.addEventListener(
     'input',
@@ -462,9 +510,13 @@ function init() {
   );
   refs.filter.addEventListener('change', (e) => {
     filters.status = e.target.value;
+    syncStatusUrl();
     render();
   });
   refs.tableBody.addEventListener('click', onTableClick);
+  refs.empty.addEventListener('click', (e) => {
+    if (e.target.closest('#empty-new-student-btn')) openStudentForm(null);
+  });
 
   render(); // mostra loading (isInitialLoad === true)
   refresh();

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Editor de treino — Grimório</title>
+  <meta name="theme-color" content="#0A0A0D">
+  <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/design-system.css">
+  <link rel="stylesheet" href="/css/layout.css">
+</head>
+<body data-page="workouts">
+  <header class="navbar" id="navbar"></header>
+  <div class="app-body">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="content">
+      <a class="back-link" id="back-link" href="/workouts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true">
+          <path d="M19 12H5"/>
+          <path d="M12 19l-7-7 7-7"/>
+        </svg>
+        Voltar para Treinos
+      </a>
+
+      <div class="loading-state" id="loading-state">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="text-muted">Carregando treino…</p>
+      </div>
+
+      <div class="empty-state hidden" id="error-state"></div>
+
+      <!-- Editor montado por workout-editor.js: topo (título/ações),
+           informações do treino e sessões/exercícios. -->
+      <div class="hidden" id="editor-root"></div>
+    </main>
+  </div>
+
+  <script type="module" src="/js/layout.js"></script>
+  <script type="module" src="/js/workout-editor.js"></script>
+</body>
+</html>

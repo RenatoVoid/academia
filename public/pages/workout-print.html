@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ficha de treino — Grimório</title>
+  <meta name="theme-color" content="#0A0A0D">
+  <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/print.css">
+</head>
+<body class="print-page">
+  <!-- Barra de ações: some na impressão -->
+  <header class="print-toolbar no-print">
+    <a class="print-toolbar__back" id="back-link" href="/workouts">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+      </svg>
+      Voltar
+    </a>
+    <button class="print-btn" type="button" id="print-btn" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="6 9 6 2 18 2 18 9"/>
+        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+        <rect x="6" y="14" width="12" height="8"/>
+      </svg>
+      Imprimir / Salvar PDF
+    </button>
+  </header>
+
+  <main class="print-stage">
+    <p class="print-hint no-print" id="print-hint">
+      Dica: na janela de impressão escolha “Salvar como PDF” para enviar a ficha ao aluno.
+    </p>
+    <div id="sheet-root" aria-live="polite">
+      <p style="margin:0;font-size:14px;color:#9ca3af">Carregando ficha…</p>
+    </div>
+  </main>
+
+  <script type="module" src="/js/workout-print.js"></script>
+</body>
+</html>

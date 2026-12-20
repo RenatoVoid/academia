@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Comentários — PersonalApp</title>
-  <link rel="icon" type="image/svg+xml" href="/assets/clover.svg">
+  <title>Comentários — Grimório</title>
+  <meta name="theme-color" content="#0A0A0D">
+  <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -23,20 +24,42 @@
         </div>
       </div>
 
-      <div class="placeholder">
-        <div class="placeholder__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-          </svg>
+      <div class="loading-state" id="loading-state">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="text-muted">Carregando comentários…</p>
+      </div>
+
+      <div class="empty-state hidden" id="error-state"></div>
+      <div class="empty-state hidden" id="empty-global"></div>
+
+      <div class="hidden" id="comments-root">
+        <div class="toolbar" id="comments-toolbar">
+          <div class="toolbar__search">
+            <span class="toolbar__search-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"/>
+                <path d="M21 21l-4.35-4.35"/>
+              </svg>
+            </span>
+            <input class="input toolbar__search-input" id="comments-search" type="search"
+                   placeholder="Buscar por aluno, treino ou comentário…"
+                   aria-label="Buscar comentários" autocomplete="off">
+          </div>
+          <select class="select toolbar__filter" id="comments-filter" aria-label="Filtrar por situação">
+            <option value="all">Todos os comentários</option>
+            <option value="awaiting">Aguardando resposta</option>
+            <option value="replied">Respondidos</option>
+          </select>
         </div>
-        <h2 class="placeholder__title">Em breve</h2>
-        <p class="placeholder__text">
-          Aqui vão aparecer os comentários que os alunos deixarem ao registrar
-          a execução dos treinos, para você responder.
-        </p>
+
+        <div id="threads-root"></div>
+        <div class="empty-state hidden" id="empty-filtered"></div>
       </div>
     </main>
   </div>
+
   <script type="module" src="/js/layout.js"></script>
+  <script type="module" src="/js/comments.js"></script>
 </body>
 </html>

@@ -11,7 +11,8 @@ const PAGE_ROUTES = {
   '/students': 'students.html',
   '/workouts': 'workouts.html',
   '/comments': 'comments.html',
-  '/student-view': 'student-view.html'
+  '/student-view': 'student-view.html',
+  '/settings': 'settings.html'
 };
 
 // Estáticos (css, js, assets, index.html na raiz e arquivos em /pages)
@@ -34,6 +35,18 @@ Object.entries(PAGE_ROUTES).forEach(([route, file]) => {
   });
 });
 
+// Editor de treino em página dedicada: /workouts/:id → workout-editor.html.
+// O id é lido no cliente (a página trata treino inexistente).
+app.get('/workouts/:id', (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'pages', 'workout-editor.html'));
+});
+
+// Ficha imprimível do treino: /workouts/:id/ficha → workout-print.html.
+// Página autônoma (sem o shell) para imprimir ou salvar em PDF.
+app.get('/workouts/:id/ficha', (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'pages', 'workout-print.html'));
+});
+
 // Fallback SPA-style: rotas desconhecidas servem index.html,
 // que redireciona para /dashboard.
 app.get('*', (req, res) => {
@@ -42,11 +55,11 @@ app.get('*', (req, res) => {
 
 // Handler de erro centralizado (garante log consistente)
 app.use((err, req, res, next) => {
-  console.error('[PersonalApp] Erro não tratado:', err);
+  console.error('[Grimório] Erro não tratado:', err);
   if (res.headersSent) return next(err);
   res.status(500).send('Erro interno do servidor');
 });
 
 app.listen(PORT, () => {
-  console.log(`[PersonalApp] Servidor rodando em http://localhost:${PORT}`);
+  console.log(`[Grimório] Servidor rodando em http://localhost:${PORT}`);
 });

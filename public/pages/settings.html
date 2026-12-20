@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Configurações — Grimório</title>
+  <meta name="theme-color" content="#0A0A0D">
+  <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/design-system.css">
+  <link rel="stylesheet" href="/css/layout.css">
+</head>
+<body data-page="settings">
+  <header class="navbar" id="navbar"></header>
+  <div class="app-body">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="content">
+      <div class="content__header">
+        <div>
+          <h1 class="content__title">Configurações</h1>
+          <p class="content__subtitle">Perfil, backup dos dados e atalhos deste navegador</p>
+        </div>
+      </div>
+
+      <div class="loading-state" id="loading-state">
+        <div class="spinner" aria-hidden="true"></div>
+        <p class="text-muted">Carregando configurações…</p>
+      </div>
+
+      <div class="hidden" id="settings-root">
+        <!-- Identidade do perfil: resumo visual do que está salvo -->
+        <section class="card settings-hero" aria-labelledby="settings-hero-title">
+          <div class="settings-hero__identity">
+            <span class="settings-hero__avatar" id="profile-avatar" aria-hidden="true">PT</span>
+            <div class="settings-hero__text">
+              <p class="settings-hero__eyebrow" id="settings-hero-title">Conta local</p>
+              <h2 class="settings-hero__name" id="profile-display-name">Personal Trainer</h2>
+              <p class="settings-hero__meta">
+                <span id="profile-email-display">sem e-mail cadastrado</span>
+                <span class="settings-hero__dot" aria-hidden="true">·</span>
+                <span>Modo demonstração</span>
+              </p>
+            </div>
+          </div>
+          <div class="settings-hero__status" aria-label="Situação dos dados">
+            <span class="settings-chip settings-chip--ok" id="storage-status">Salvo neste navegador</span>
+            <span class="settings-chip settings-chip--warn" id="backup-status-chip">Sem backup nesta sessão</span>
+          </div>
+        </section>
+
+        <div class="settings-grid">
+
+          <!-- Perfil: nome exibido no topo do app -->
+          <section class="card settings-card" aria-labelledby="profile-card-title">
+            <div class="card__header settings-card__header">
+              <div class="settings-card__head">
+                <span class="settings-card__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="card__title" id="profile-card-title">Perfil</h2>
+                  <p class="card__subtitle">Como você aparece no Grimório</p>
+                </div>
+              </div>
+              <span class="settings-state" id="profile-dirty-state" aria-live="polite">Tudo salvo</span>
+            </div>
+
+            <form id="profile-form" class="stack settings-form" novalidate>
+              <div class="field">
+                <div class="settings-field__label-row">
+                  <label class="field__label" for="profile-name">Nome</label>
+                  <span class="settings-counter" id="profile-name-count" aria-hidden="true">0/60</span>
+                </div>
+                <input class="input" id="profile-name" name="name" type="text"
+                       maxlength="60" autocomplete="name" required
+                       aria-describedby="profile-name-hint profile-name-error">
+                <p class="field__hint" id="profile-name-hint">Aparece no topo do aplicativo e nas fichas de treino.</p>
+                <p class="field__error" id="profile-name-error" role="alert" hidden></p>
+              </div>
+              <div class="field">
+                <label class="field__label" for="profile-email">E-mail</label>
+                <div class="settings-readonly">
+                  <input class="input" id="profile-email" type="email" disabled>
+                  <span class="settings-readonly__tag">em breve</span>
+                </div>
+                <p class="field__hint">O login real chega em uma fase futura.</p>
+              </div>
+              <div class="settings-actions">
+                <button class="btn btn--primary" type="submit" id="profile-save">Salvar perfil</button>
+                <span class="settings-actions__hint">As mudanças valem só para este navegador.</span>
+              </div>
+            </form>
+          </section>
+
+          <!-- Backup: exportar / importar JSON -->
+          <section class="card settings-card" aria-labelledby="backup-card-title">
+            <div class="card__header settings-card__header">
+              <div class="settings-card__head">
+                <span class="settings-card__icon settings-card__icon--accent" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="card__title" id="backup-card-title">Backup dos dados</h2>
+                  <p class="card__subtitle">Leve seu progresso para outro aparelho</p>
+                </div>
+              </div>
+            </div>
+
+            <p class="settings-text">
+              Enquanto não há banco de dados real, tudo fica salvo apenas neste
+              navegador e some ao fechar a aba. Exporte um backup para guardar o
+              que criou ou importe no celular/PC.
+            </p>
+
+            <div class="settings-backup__status" role="status">
+              <span class="settings-backup__status-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <polyline points="12 7 12 12 15 14"/>
+                </svg>
+              </span>
+              <p class="settings-backup__meta" id="backup-meta"></p>
+            </div>
+
+            <div class="settings-backup__actions">
+              <button class="btn btn--secondary" type="button" id="export-backup">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
+                </svg>
+                <span>Exportar backup</span>
+              </button>
+              <button class="btn btn--secondary" type="button" id="import-backup">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>
+                </svg>
+                <span>Importar backup</span>
+              </button>
+              <input type="file" id="import-file" accept=".json,application/json" hidden>
+            </div>
+
+            <p class="settings-tip">
+              <span class="settings-tip__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+              </span>
+              <span><strong>Dica:</strong> exporte antes de fechar a aba e importe no
+              outro aparelho. A importação substitui todos os dados atuais deste
+              navegador.</span>
+            </p>
+          </section>
+
+          <!-- Resumo dos dados atuais -->
+          <section class="card settings-card" aria-labelledby="summary-card-title">
+            <div class="card__header settings-card__header">
+              <div class="settings-card__head">
+                <span class="settings-card__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6" rx="1"/>
+                    <rect x="12" y="7" width="3" height="10" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/>
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="card__title" id="summary-card-title">Resumo dos dados</h2>
+                  <p class="card__subtitle">O que existe neste navegador agora</p>
+                </div>
+              </div>
+            </div>
+            <div class="settings-stats">
+              <div class="settings-stat">
+                <span class="settings-stat__value" id="count-students">—</span>
+                <span class="settings-stat__label">Alunos</span>
+              </div>
+              <div class="settings-stat">
+                <span class="settings-stat__value" id="count-workouts">—</span>
+                <span class="settings-stat__label">Treinos</span>
+              </div>
+              <div class="settings-stat">
+                <span class="settings-stat__value" id="count-logs">—</span>
+                <span class="settings-stat__label">Registros de treino</span>
+              </div>
+              <div class="settings-stat">
+                <span class="settings-stat__value" id="count-comments">—</span>
+                <span class="settings-stat__label">Comentários</span>
+              </div>
+            </div>
+            <p class="settings-note">
+              A contagem acompanha o que está salvo neste navegador, inclusive após importar um backup.
+            </p>
+          </section>
+
+          <!-- Atalhos reais para as telas mais usadas -->
+          <section class="card settings-card" aria-labelledby="tips-card-title">
+            <div class="card__header settings-card__header">
+              <div class="settings-card__head">
+                <span class="settings-card__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="card__title" id="tips-card-title">Atalhos úteis</h2>
+                  <p class="card__subtitle">Vá direto ao que precisa</p>
+                </div>
+              </div>
+            </div>
+            <nav class="settings-links" aria-label="Atalhos">
+              <a class="settings-link" href="/students?novo=1">
+                <span class="settings-link__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="3"/><path d="M19 8v6"/><path d="M22 11h-6"/>
+                  </svg>
+                </span>
+                <span class="settings-link__text">
+                  <span class="settings-link__label">Cadastrar novo aluno</span>
+                  <span class="settings-link__hint">Abre o formulário direto</span>
+                </span>
+                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+                </svg>
+              </a>
+              <a class="settings-link" href="/workouts?novo=1">
+                <span class="settings-link__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/>
+                    <path d="M21 9v6"/><path d="M6.5 12h11"/>
+                  </svg>
+                </span>
+                <span class="settings-link__text">
+                  <span class="settings-link__label">Criar novo treino</span>
+                  <span class="settings-link__hint">Nasce como rascunho com Treino A</span>
+                </span>
+                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+                </svg>
+              </a>
+              <a class="settings-link" href="/comments?filtro=aguardando">
+                <span class="settings-link__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                  </svg>
+                </span>
+                <span class="settings-link__text">
+                  <span class="settings-link__label">Comentários aguardando resposta</span>
+                  <span class="settings-link__hint">Abre a fila já filtrada</span>
+                </span>
+                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+                </svg>
+              </a>
+              <a class="settings-link" href="/student-view" target="_blank" rel="noopener">
+                <span class="settings-link__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </span>
+                <span class="settings-link__text">
+                  <span class="settings-link__label">Abrir área do aluno</span>
+                  <span class="settings-link__hint">Abre em uma nova aba</span>
+                </span>
+                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
+                </svg>
+              </a>
+            </nav>
+            <p class="settings-tip">
+              <span class="settings-tip__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+              </span>
+              <span><strong>No celular:</strong> use o menu ☰ no topo, toque fora do
+              menu ou pressione Esc para fechar. Para abrir a área do aluno no
+              aparelho dele, compartilhe o link gerado lá dentro.</span>
+            </p>
+          </section>
+
+          <!-- Zona de perigo: ação destrutiva isolada -->
+          <section class="card settings-card settings-danger-zone" aria-labelledby="danger-card-title">
+            <div class="card__header settings-card__header">
+              <div class="settings-card__head">
+                <span class="settings-card__icon settings-card__icon--danger" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                    <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="card__title" id="danger-card-title">Zona de perigo</h2>
+                  <p class="card__subtitle">Ações irreversíveis neste navegador</p>
+                </div>
+              </div>
+            </div>
+            <p class="settings-text">
+              Restaurar a demonstração substitui alunos, treinos, registros,
+              comentários e o nome do perfil pelos exemplos originais.
+              <strong>Essa ação não pode ser desfeita.</strong>
+            </p>
+            <div class="settings-actions">
+              <button class="btn settings-danger" type="button" id="reset-demo">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                </svg>
+                <span>Restaurar demonstração</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Sobre este ambiente -->
+          <section class="card settings-card settings-about" aria-labelledby="about-card-title">
+            <div class="card__header settings-card__header">
+              <div class="settings-card__head">
+                <span class="settings-card__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                       stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="card__title" id="about-card-title">Sobre o Grimório</h2>
+                  <p class="card__subtitle">Versão de demonstração local</p>
+                </div>
+              </div>
+              <span class="badge badge--draft">v0.1</span>
+            </div>
+            <ul class="settings-about__list">
+              <li>
+                <span class="settings-about__label">Armazenamento</span>
+                <span class="settings-about__value">sessionStorage deste navegador</span>
+              </li>
+              <li>
+                <span class="settings-about__label">Busca rápida</span>
+                <span class="settings-about__value"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></span>
+              </li>
+              <li>
+                <span class="settings-about__label">Backup</span>
+                <span class="settings-about__value">Arquivo JSON exportado por você</span>
+              </li>
+            </ul>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="/js/layout.js"></script>
+  <script type="module" src="/js/settings.js"></script>
+</body>
+</html>

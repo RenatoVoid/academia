@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Área do aluno — PersonalApp</title>
-  <link rel="icon" type="image/svg+xml" href="/assets/clover.svg">
+  <title>Área do aluno — Grimório</title>
+  <meta name="theme-color" content="#0A0A0D">
+  <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -16,9 +17,9 @@
        Navbar estática, mais enxuta. -->
   <header class="navbar">
     <div class="navbar__brand">
-      <a href="/" class="navbar__logo" aria-label="PersonalApp">
-        <img src="/assets/clover.svg" alt="" class="navbar__clover" width="28" height="28">
-        <span class="navbar__name">PersonalApp</span>
+      <a href="/" class="navbar__logo" aria-label="Grimório">
+        <img src="/assets/grimorio.svg" alt="" class="navbar__mark" width="32" height="32">
+        <span class="navbar__name">Grimório</span>
       </a>
     </div>
     <div class="navbar__right">
@@ -26,28 +27,40 @@
     </div>
   </header>
 
-  <main class="content" style="max-width: 820px; margin: 0 auto;">
+  <main class="content student-view">
     <div class="content__header">
       <div>
         <h1 class="content__title">Seu treino</h1>
-        <p class="content__subtitle">Visualize o treino ativo, marque séries como feitas e deixe um comentário</p>
+        <p class="content__subtitle">Marque as séries feitas, informe a carga usada e converse com seu personal</p>
       </div>
     </div>
 
-    <div class="placeholder">
-      <div class="placeholder__icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 11l3 3L22 4"/>
-          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-        </svg>
+    <!-- Seletor de aluno existe só na simulação mock: no app real o
+         aluno entra por um link individual (token/autenticação). -->
+    <div class="student-view__bar">
+      <div class="field student-view__picker">
+        <label class="field__label" for="student-picker">Aluno (simulação)</label>
+        <select class="select" id="student-picker" disabled aria-label="Selecionar aluno">
+          <option value="">Carregando alunos…</option>
+        </select>
       </div>
-      <h2 class="placeholder__title">Em breve</h2>
-      <p class="placeholder__text">
-        Esta é a área pública do aluno. Ele vai ver apenas o treino com status
-        <strong>ativo</strong>, marcar cada série como concluída, informar a carga usada
-        e enviar um comentário ao personal.
+      <p class="student-view__hint text-xs text-muted">
+        No app real, cada aluno acessa a própria área por um link individual.
       </p>
     </div>
+
+    <div class="loading-state" id="loading-state">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="text-muted">Carregando seu treino…</p>
+    </div>
+
+    <div class="empty-state hidden" id="error-state"></div>
+
+    <!-- Conteúdo montado por student-view.js: saudação, treino ativo
+         (sessões/exercícios), registro de execução e histórico. -->
+    <div class="hidden" id="student-root"></div>
   </main>
+
+  <script type="module" src="/js/student-view.js"></script>
 </body>
 </html>
