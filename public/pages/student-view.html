@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Área do aluno — Grimório</title>
   <meta name="theme-color" content="#0A0A0D">
+  <!-- Link individual: não indexar e não vazar o token por Referer. -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,8 +16,9 @@
   <link rel="stylesheet" href="/css/layout.css">
 </head>
 <body data-page="student-view">
-  <!-- Área pública: não usa o shell do personal (sem sidebar).
-       Navbar estática, mais enxuta. -->
+  <!-- Área pública do aluno: sem login e sem o shell do personal (sem
+       sidebar). O aluno entra por um link individual /aluno/:token; o
+       token identifica aluno e personal no servidor. -->
   <header class="navbar">
     <div class="navbar__brand">
       <a href="/" class="navbar__logo" aria-label="Grimório">
@@ -35,20 +39,6 @@
       </div>
     </div>
 
-    <!-- Seletor de aluno existe só na simulação mock: no app real o
-         aluno entra por um link individual (token/autenticação). -->
-    <div class="student-view__bar">
-      <div class="field student-view__picker">
-        <label class="field__label" for="student-picker">Aluno (simulação)</label>
-        <select class="select" id="student-picker" disabled aria-label="Selecionar aluno">
-          <option value="">Carregando alunos…</option>
-        </select>
-      </div>
-      <p class="student-view__hint text-xs text-muted">
-        No app real, cada aluno acessa a própria área por um link individual.
-      </p>
-    </div>
-
     <div class="loading-state" id="loading-state">
       <div class="spinner" aria-hidden="true"></div>
       <p class="text-muted">Carregando seu treino…</p>
@@ -59,6 +49,10 @@
     <!-- Conteúdo montado por student-view.js: saudação, treino ativo
          (sessões/exercícios), registro de execução e histórico. -->
     <div class="hidden" id="student-root"></div>
+
+    <p class="student-view__foot text-xs text-muted">
+      Este é um link individual e seguro. Não compartilhe com outras pessoas.
+    </p>
   </main>
 
   <script type="module" src="/js/student-view.js"></script>

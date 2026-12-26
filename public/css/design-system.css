@@ -1234,34 +1234,13 @@ body.modal-open {
 }
 
 /* ============================================================
-   FASE 4 — ÁREA DO ALUNO (/student-view) + COMENTÁRIOS (/comments)
+   FASE 4 — ÁREA DO ALUNO (/aluno/:token) + COMENTÁRIOS (/comments)
    ============================================================ */
 
-/* ---------- Área do aluno: largura de leitura + barra de simulação ---------- */
+/* ---------- Área do aluno: largura de leitura ---------- */
 .student-view {
   max-width: 920px;
   margin: 0 auto;
-}
-
-.student-view__bar {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-  padding: var(--space-4);
-  margin-bottom: var(--space-5);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.student-view__picker {
-  flex: 0 1 320px;
-  min-width: 240px;
-}
-.student-view__hint {
-  flex: 1 1 240px;
-  max-width: 420px;
-  padding-bottom: 6px; /* alinha com a altura do select */
 }
 
 /* Saudação do aluno */
@@ -1749,15 +1728,6 @@ body.modal-open {
 }
 
 @media (max-width: 640px) {
-  .student-view__bar { align-items: stretch; }
-  .student-view__picker {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  .student-view__hint {
-    max-width: none;
-    padding-bottom: 0;
-  }
   .student-workout { padding: var(--space-4); }
   .student-tabs { gap: var(--space-1); }
   .student-tab {

@@ -1,7 +1,7 @@
 // ============================================================
 // dashboard.js — visão geral do personal (/dashboard)
 // ------------------------------------------------------------
-// Junta o resumo do mock-api com os dados que já existem para
+// Junta o resumo da API com os dados que já existem para
 // transformar o dashboard em um painel de ação:
 //  - 4 indicadores clicáveis (alunos ativos, em risco, comentários
 //    aguardando resposta e treinos ativos);
@@ -18,7 +18,7 @@ import {
   getWorkouts,
   getFeedbackThreads,
   getExecutionLogs
-} from './mock-api.js';
+} from './api.js';
 
 /* ---------- Estado ---------- */
 
@@ -104,6 +104,9 @@ function renderAttentionItem(item) {
   const badge = isRisk
     ? '<span class="badge badge--at-risk">Em risco</span>'
     : '<span class="badge badge--draft">Sem treino ativo</span>';
+  const areaLink = s.access_token
+    ? `/aluno/${encodeURIComponent(s.access_token)}`
+    : '/students';
   const primaryAction = isRisk
     ? `<a class="btn btn--secondary btn--sm" href="/workouts?student=${s.id}">Ver treinos</a>`
     : `<a class="btn btn--secondary btn--sm" href="/workouts?student=${s.id}&amp;novo=1">Criar treino</a>`;
@@ -118,8 +121,8 @@ function renderAttentionItem(item) {
       ${badge}
       <div class="dash-attention__actions">
         ${primaryAction}
-        <a class="btn btn--ghost btn--sm dash-icon-btn" href="/student-view?student=${s.id}"
-           target="_blank" rel="noopener" title="Abrir área do aluno"
+        <a class="btn btn--ghost btn--sm dash-icon-btn" href="${areaLink}"
+           target="_blank" rel="noopener" title="Abrir área do aluno (link individual)"
            aria-label="Abrir área do aluno de ${escapeHtml(s.name)}">${ICONS.eye}</a>
       </div>
     </li>
@@ -193,7 +196,7 @@ function renderActivity(logs) {
           <h2 class="dash-panel__title" id="dash-activity-title">Atividade recente</h2>
           <p class="dash-panel__sub">Últimos treinos registrados pelos alunos</p>
         </div>
-        <a class="dash-panel__link" href="/student-view" target="_blank" rel="noopener">Abrir área do aluno ${ICONS.arrowRight}</a>
+        <a class="dash-panel__link" href="/students">Ver alunos ${ICONS.arrowRight}</a>
       </header>
 
       ${logs.length

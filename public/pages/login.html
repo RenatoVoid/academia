@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrar — Grimório</title>
+  <meta name="theme-color" content="#0A0A0D">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/design-system.css">
+  <link rel="stylesheet" href="/css/layout.css">
+</head>
+<body data-page="login" class="auth-page">
+  <main class="auth-shell">
+    <a class="auth-brand" href="/login" aria-label="Grimório">
+      <img src="/assets/grimorio.svg" alt="" width="44" height="44">
+      <span>Grimório</span>
+    </a>
+
+    <section class="card auth-card" aria-labelledby="auth-title">
+      <header class="auth-head">
+        <p class="auth-eyebrow" id="auth-eyebrow">Acesso do personal</p>
+        <h1 class="auth-title" id="auth-title">Entrar na sua conta</h1>
+        <p class="auth-subtitle" id="auth-subtitle">Gerencie alunos, treinos e comentários.</p>
+      </header>
+
+      <div class="auth-error" id="auth-error" role="alert" hidden></div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <div class="field" id="name-field" hidden>
+          <label class="field__label" for="auth-name">Nome</label>
+          <input class="input" id="auth-name" name="name" type="text"
+                 maxlength="60" autocomplete="name" placeholder="Como você quer ser chamado">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="auth-email">E-mail</label>
+          <input class="input" id="auth-email" name="email" type="email"
+                 maxlength="150" autocomplete="email" required
+                 placeholder="voce@exemplo.com" autocapitalize="none" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="auth-password">Senha</label>
+          <input class="input" id="auth-password" name="password" type="password"
+                 maxlength="200" autocomplete="current-password" required minlength="8">
+          <p class="field__hint" id="password-hint" hidden>Mínimo de 8 caracteres.</p>
+        </div>
+
+        <div class="field" id="confirm-field" hidden>
+          <label class="field__label" for="auth-confirm">Confirmar senha</label>
+          <input class="input" id="auth-confirm" name="confirm" type="password"
+                 maxlength="200" autocomplete="new-password">
+        </div>
+
+        <p class="auth-note" id="auth-note" hidden></p>
+
+        <button class="btn btn--primary auth-submit" type="submit" id="auth-submit">Entrar</button>
+      </form>
+
+      <div class="auth-switch" id="auth-switch" hidden></div>
+    </section>
+
+    <p class="auth-foot">
+      É aluno? Use o link individual que seu personal trainer enviou.
+    </p>
+  </main>
+
+  <script type="module" src="/js/login.js"></script>
+</body>
+</html>

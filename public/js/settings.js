@@ -3,7 +3,7 @@
 // ------------------------------------------------------------
 // Responsável por:
 //  - editar o nome do perfil (exibido no topo do app);
-//  - exportar/importar backup em JSON de todos os dados do mock;
+//  - exportar/importar backup em JSON de todos os dados do servidor;
 //  - restaurar os dados de demonstração;
 //  - mostrar o resumo (alunos, treinos, registros, comentários).
 // ============================================================
@@ -11,13 +11,14 @@
 import {
   getProfile,
   updateProfile,
+  logout,
   exportBackup,
   importBackup,
   resetDemoData,
   getStudents,
   getWorkouts,
   getExecutionLogs
-} from './mock-api.js';
+} from './api.js';
 import { openConfirm } from './confirm.js';
 import { toast } from './toast.js';
 
@@ -130,6 +131,20 @@ async function handleProfileSubmit(event) {
   }
 }
 
+/* ---------- Sessão ---------- */
+
+async function handleLogout() {
+  if (refs.logoutBtn) refs.logoutBtn.disabled = true;
+  try {
+    await logout();
+    window.location.replace('/login');
+  } catch (err) {
+    console.error('[settings] Falha ao sair:', err);
+    if (refs.logoutBtn) refs.logoutBtn.disabled = false;
+    toast({ message: 'Não foi possível sair. Tente novamente.', type: 'error' });
+  }
+}
+
 /* ---------- Backup ---------- */
 
 function renderBackupMeta() {
@@ -229,9 +244,9 @@ async function handleImportFile(file) {
   openConfirm({
     title: 'Importar backup',
     message:
-      `Importar <strong>${escapeHtml(file.name)}</strong> substitui todos os dados ` +
-      'atuais deste navegador (alunos, treinos, registros e comentários). ' +
-      'Deseja continuar?',
+      'Importar <strong>' + escapeHtml(file.name) + '</strong> substitui todos os dados ' +
+      'atuais da sua conta (alunos, treinos, registros e comentários) — os dados de ' +
+      'outros personais neste servidor não mudam. Deseja continuar?',
     confirmLabel: 'Importar backup',
     loadingLabel: 'Importando…',
     danger: false,
@@ -255,8 +270,9 @@ function handleResetDemo() {
   openConfirm({
     title: 'Restaurar demonstração',
     message:
-      'Todos os dados atuais deste navegador serão substituídos pelos exemplos ' +
+      'Todos os dados atuais da sua conta serão substituídos pelos exemplos ' +
       'originais (alunos, treinos, registros, comentários e nome do perfil). ' +
+      'Outras contas neste servidor não são afetadas. ' +
       '<strong>Essa ação não pode ser desfeita.</strong>',
     confirmLabel: 'Restaurar demonstração',
     loadingLabel: 'Restaurando…',
@@ -315,6 +331,7 @@ function cacheRefs() {
     email: document.getElementById('profile-email'),
     nameError: document.getElementById('profile-name-error'),
     saveBtn: document.getElementById('profile-save'),
+    logoutBtn: document.getElementById('logout-btn'),
     exportBtn: document.getElementById('export-backup'),
     importBtn: document.getElementById('import-backup'),
     importFile: document.getElementById('import-file'),
@@ -343,6 +360,7 @@ async function init() {
     updateProfileDirty();
   });
   refs.form.addEventListener('submit', handleProfileSubmit);
+  refs.logoutBtn?.addEventListener('click', handleLogout);
   refs.exportBtn.addEventListener('click', handleExport);
   refs.importBtn.addEventListener('click', () => refs.importFile.click());
   refs.importFile.addEventListener('change', async () => {

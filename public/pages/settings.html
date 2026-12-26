@@ -20,7 +20,7 @@
       <div class="content__header">
         <div>
           <h1 class="content__title">Configurações</h1>
-          <p class="content__subtitle">Perfil, backup dos dados e atalhos deste navegador</p>
+          <p class="content__subtitle">Perfil, backup dos dados e atalhos</p>
         </div>
       </div>
 
@@ -35,17 +35,17 @@
           <div class="settings-hero__identity">
             <span class="settings-hero__avatar" id="profile-avatar" aria-hidden="true">PT</span>
             <div class="settings-hero__text">
-              <p class="settings-hero__eyebrow" id="settings-hero-title">Conta local</p>
+              <p class="settings-hero__eyebrow" id="settings-hero-title">Conta</p>
               <h2 class="settings-hero__name" id="profile-display-name">Personal Trainer</h2>
               <p class="settings-hero__meta">
                 <span id="profile-email-display">sem e-mail cadastrado</span>
                 <span class="settings-hero__dot" aria-hidden="true">·</span>
-                <span>Modo demonstração</span>
+                <span>Dados no servidor</span>
               </p>
             </div>
           </div>
           <div class="settings-hero__status" aria-label="Situação dos dados">
-            <span class="settings-chip settings-chip--ok" id="storage-status">Salvo neste navegador</span>
+            <span class="settings-chip settings-chip--ok" id="storage-status">Salvo no servidor</span>
             <span class="settings-chip settings-chip--warn" id="backup-status-chip">Sem backup nesta sessão</span>
           </div>
         </section>
@@ -87,13 +87,14 @@
                 <label class="field__label" for="profile-email">E-mail</label>
                 <div class="settings-readonly">
                   <input class="input" id="profile-email" type="email" disabled>
-                  <span class="settings-readonly__tag">em breve</span>
+                  <span class="settings-readonly__tag">login</span>
                 </div>
-                <p class="field__hint">O login real chega em uma fase futura.</p>
+                <p class="field__hint">É o e-mail usado para entrar na conta; não muda por aqui.</p>
               </div>
               <div class="settings-actions">
                 <button class="btn btn--primary" type="submit" id="profile-save">Salvar perfil</button>
-                <span class="settings-actions__hint">As mudanças valem só para este navegador.</span>
+                <button class="btn btn--ghost" type="button" id="logout-btn">Sair da conta</button>
+                <span class="settings-actions__hint">Salvo na sua conta neste servidor — vale em todos os dispositivos.</span>
               </div>
             </form>
           </section>
@@ -118,9 +119,9 @@
             </div>
 
             <p class="settings-text">
-              Enquanto não há banco de dados real, tudo fica salvo apenas neste
-              navegador e some ao fechar a aba. Exporte um backup para guardar o
-              que criou ou importe no celular/PC.
+              Seus dados ficam salvos no servidor (SQLite) e aparecem em qualquer
+              dispositivo ligado à sua conta. Exporte um backup JSON para guardar
+              uma cópia de segurança ou importar em outro servidor.
             </p>
 
             <div class="settings-backup__status" role="status">
@@ -162,9 +163,9 @@
                   <line x1="12" y1="8" x2="12.01" y2="8"/>
                 </svg>
               </span>
-              <span><strong>Dica:</strong> exporte antes de fechar a aba e importe no
-              outro aparelho. A importação substitui todos os dados atuais deste
-              navegador.</span>
+              <span><strong>Dica:</strong> exporte antes de importar em outro
+              servidor ou antes de restaurar a demonstração. A importação substitui
+              todos os dados atuais da sua conta (os de outros personais não mudam).</span>
             </p>
           </section>
 
@@ -181,7 +182,7 @@
                 </span>
                 <div>
                   <h2 class="card__title" id="summary-card-title">Resumo dos dados</h2>
-                  <p class="card__subtitle">O que existe neste navegador agora</p>
+                  <p class="card__subtitle">O que existe no servidor agora</p>
                 </div>
               </div>
             </div>
@@ -204,7 +205,7 @@
               </div>
             </div>
             <p class="settings-note">
-              A contagem acompanha o que está salvo neste navegador, inclusive após importar um backup.
+              A contagem acompanha o que está salvo no servidor, inclusive após importar um backup.
             </p>
           </section>
 
@@ -275,7 +276,7 @@
                   <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
                 </svg>
               </a>
-              <a class="settings-link" href="/student-view" target="_blank" rel="noopener">
+              <a class="settings-link" href="/students">
                 <span class="settings-link__icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                        stroke-linecap="round" stroke-linejoin="round">
@@ -285,7 +286,7 @@
                 </span>
                 <span class="settings-link__text">
                   <span class="settings-link__label">Abrir área do aluno</span>
-                  <span class="settings-link__hint">Abre em uma nova aba</span>
+                  <span class="settings-link__hint">Escolha o aluno e copie o link individual</span>
                 </span>
                 <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -302,8 +303,8 @@
                 </svg>
               </span>
               <span><strong>No celular:</strong> use o menu ☰ no topo, toque fora do
-              menu ou pressione Esc para fechar. Para abrir a área do aluno no
-              aparelho dele, compartilhe o link gerado lá dentro.</span>
+              menu ou pressione Esc para fechar. Cada aluno acessa a própria área
+              pelo link individual gerado em Alunos (aba Área / modal Editar).</span>
             </p>
           </section>
 
@@ -320,13 +321,14 @@
                 </span>
                 <div>
                   <h2 class="card__title" id="danger-card-title">Zona de perigo</h2>
-                  <p class="card__subtitle">Ações irreversíveis neste navegador</p>
+                  <p class="card__subtitle">Ações irreversíveis para todos os dispositivos</p>
                 </div>
               </div>
             </div>
             <p class="settings-text">
               Restaurar a demonstração substitui alunos, treinos, registros,
-              comentários e o nome do perfil pelos exemplos originais.
+              comentários e o nome do perfil <strong>da sua conta</strong> pelos
+              exemplos originais. Outras contas neste servidor não são afetadas.
               <strong>Essa ação não pode ser desfeita.</strong>
             </p>
             <div class="settings-actions">
@@ -353,7 +355,7 @@
                 </span>
                 <div>
                   <h2 class="card__title" id="about-card-title">Sobre o Grimório</h2>
-                  <p class="card__subtitle">Versão de demonstração local</p>
+                  <p class="card__subtitle">Backend Node + SQLite, contas e links individuais</p>
                 </div>
               </div>
               <span class="badge badge--draft">v0.1</span>
@@ -361,7 +363,15 @@
             <ul class="settings-about__list">
               <li>
                 <span class="settings-about__label">Armazenamento</span>
-                <span class="settings-about__value">sessionStorage deste navegador</span>
+                <span class="settings-about__value">SQLite no servidor (data/grimorio.sqlite)</span>
+              </li>
+              <li>
+                <span class="settings-about__label">Acesso</span>
+                <span class="settings-about__value">Login com sessão httpOnly (30 dias)</span>
+              </li>
+              <li>
+                <span class="settings-about__label">Área do aluno</span>
+                <span class="settings-about__value">Link individual por token (/aluno/:token)</span>
               </li>
               <li>
                 <span class="settings-about__label">Busca rápida</span>

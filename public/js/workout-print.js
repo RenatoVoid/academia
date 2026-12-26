@@ -6,7 +6,7 @@
 // e exercícios, e oferece "Imprimir / Salvar PDF".
 // ============================================================
 
-import { getWorkout, getStudent, getProfile } from './mock-api.js';
+import { getWorkout, getStudent, getProfile } from './api.js';
 
 const STATUS_META = {
   ativo: { label: 'Ativo', cls: 'sheet__status--ativo' },

@@ -1,7 +1,7 @@
 // ============================================================
 // workout-editor.js — controlador do editor /workouts/:id
 // ------------------------------------------------------------
-// Carrega o treino (workout → sessions → exercises) via mock-api
+// Carrega o treino (workout → sessions → exercises) via API
 // e permite:
 //  - editar nome/objetivo/observações do treino (form com salvar);
 //  - accordions de sessão (Treino A, B, C…) com nome/observações
@@ -35,7 +35,7 @@ import {
   updateExercise,
   deleteExercise,
   reorderExercises
-} from './mock-api.js';
+} from './api.js';
 import { openConfirm } from './confirm.js';
 import { toast } from './toast.js';
 

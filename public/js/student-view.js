@@ -1,7 +1,8 @@
 // ============================================================
-// student-view.js — área pública do aluno (/student-view)
+// student-view.js — área pública do aluno (/aluno/:token)
 // ------------------------------------------------------------
-// O aluno enxerga SOMENTE o treino ativo do aluno ativo:
+// O aluno entra por um link individual (token na URL) e enxerga
+// SOMENTE o próprio acompanhamento:
 //  - saudação + treino ativo (nome, objetivo, observações);
 //  - abas de sessão (Treino A, B, C…) com os exercícios prescritos;
 //  - em cada exercício: marca as séries feitas (1..N) e informa a
@@ -10,28 +11,22 @@
 //  - histórico de execuções com a thread aluno ⇄ personal e campo
 //    para adicionar novos comentários em cada registro.
 //
-// Regras de acesso (treino ativo, aluno ativo) são reforçadas no
-// mock-api.js (getActiveWorkout / submitExecution) e refletidas na UI.
-// O seletor de aluno no topo existe só na simulação mock — no app
-// real o aluno entra por um link individual.
+// Regras de acesso (token válido, aluno ativo, treino ativo) são
+// reforçadas no servidor (student-area); o token nunca é exibido
+// no conteúdo. Aluno inativo vê apenas o aviso de acompanhamento
+// pausado; link inválido/substituído vê a mensagem de link expirado.
 // ============================================================
 
 import {
-  getStudents,
-  getStudent,
-  getActiveWorkout,
-  getExecutionLogs,
-  submitExecution,
-  addFeedback
-} from './mock-api.js';
+  getStudentArea,
+  submitExecutionByToken,
+  addFeedbackByToken
+} from './api.js';
 import { toast } from './toast.js';
-
-const STORAGE_KEY = 'personalapp.studentView.selectedStudentId';
 
 /* ---------- Estado ---------- */
 
-let allStudents = [];
-let selectedStudentId = null;
+let token = '';
 let student = null;
 let workout = null;        // árvore do treino ativo (ou null)
 let logs = [];             // execuções do aluno (mais recente primeiro)
@@ -39,7 +34,6 @@ let selectedSessionId = null;
 let marks = {};            // "sessionId:exerciseId" -> { sets: Set<number>, load: string }
 let commentDraft = '';
 let isSubmitting = false;
-let requestSeq = 0;        // descarta resposta antiga ao trocar de aluno rápido
 const replyDrafts = new Map(); // execution_log_id -> texto digitado no histórico
 
 /* ---------- Refs de DOM ---------- */
@@ -90,46 +84,6 @@ function getMark(sessionId, exerciseId) {
 function currentSession() {
   if (!workout) return null;
   return workout.sessions.find((s) => s.id === selectedSessionId) || null;
-}
-
-function rememberStudent(id) {
-  try {
-    sessionStorage.setItem(STORAGE_KEY, String(id));
-  } catch {
-    // sessionStorage bloqueado: a URL ?student= ainda preserva a escolha
-  }
-  const url = new URL(window.location.href);
-  url.searchParams.set('student', String(id));
-  window.history.replaceState(null, '', url);
-}
-
-/* ---------- Seleção de aluno (simulação) ---------- */
-
-function readInitialStudentId() {
-  const param = Number(new URLSearchParams(window.location.search).get('student'));
-  if (param && allStudents.some((s) => s.id === param)) return param;
-
-  let stored = null;
-  try {
-    stored = Number(sessionStorage.getItem(STORAGE_KEY));
-  } catch {
-    // sem storage: segue para o primeiro aluno ativo
-  }
-  if (stored && allStudents.some((s) => s.id === stored)) return stored;
-
-  const firstActive = allStudents.find((s) => s.status === 'ativo');
-  return (firstActive || allStudents[0])?.id ?? null;
-}
-
-function populateStudentSelect() {
-  refs.picker.innerHTML = allStudents
-    .map((s) => {
-      const suffix = s.status === 'inativo' ? ' (inativo)' : '';
-      return `<option value="${s.id}">${escapeHtml(s.name)}${suffix}</option>`;
-    })
-    .join('');
-  refs.picker.disabled = allStudents.length === 0;
-  if (selectedStudentId != null) refs.picker.value = String(selectedStudentId);
 }
 
 /* ---------- Render ---------- */
@@ -473,17 +427,16 @@ async function onRegisterSubmit() {
   let succeeded = false;
   let commentFailed = false;
   try {
-    const log = await submitExecution({
-      workout_id: workout.id,
+    // O servidor descobre o treino ativo pelo token; só a sessão vai no corpo.
+    const log = await submitExecutionByToken(token, {
       session_id: session.id,
       exercises
     });
 
     if (comment) {
       try {
-        const fb = await addFeedback({
+        const fb = await addFeedbackByToken(token, {
           execution_log_id: log.id,
-          author_role: 'aluno',
           message: comment
         });
         log.feedback = [fb];
@@ -650,9 +603,9 @@ async function onReplySubmit(form) {
   button.textContent = 'Enviando…';
 
   try {
-    const fb = await addFeedback({
+    // O papel "aluno" é imposto pelo servidor na rota pública.
+    const fb = await addFeedbackByToken(token, {
       execution_log_id: log.id,
-      author_role: 'aluno',
       message
     });
     log.feedback.push(fb);
@@ -751,14 +704,37 @@ function onRootKeydown(e) {
 
 /* ---------- Carregamento ---------- */
 
-async function loadStudentData(studentId) {
-  const seq = ++requestSeq;
+// Rota pública /aluno/:token — o token é o segundo segmento da URL.
+function readToken() {
+  const parts = window.location.pathname.split('/').filter(Boolean);
+  if (parts[0] !== 'aluno' || parts.length !== 2) return '';
+  try {
+    return decodeURIComponent(parts[1]);
+  } catch {
+    return '';
+  }
+}
+
+function renderInvalidLink() {
+  refs.loading.classList.add('hidden');
+  refs.root.classList.add('hidden');
+  renderError({
+    title: 'Link inválido ou expirado',
+    message: 'Este link não está mais ativo. Peça um novo link ao seu personal trainer.'
+  });
+}
+
+async function loadArea() {
+  if (!token) {
+    renderInvalidLink();
+    return;
+  }
 
   refs.error.classList.add('hidden');
   refs.root.classList.add('hidden');
   refs.loading.classList.remove('hidden');
 
-  // Limpa o aluno anterior para não piscar dados antigos.
+  // Limpa dados anteriores antes de buscar (não pisca conteúdo antigo).
   student = null;
   workout = null;
   logs = [];
@@ -768,96 +744,47 @@ async function loadStudentData(studentId) {
   replyDrafts.clear();
 
   try {
-    const [studentData, activeWorkout, history] = await Promise.all([
-      getStudent(studentId),
-      getActiveWorkout(studentId),
-      getExecutionLogs({ student_id: studentId })
-    ]);
-    if (seq !== requestSeq) return; // resposta antiga: ignora
-
-    if (!studentData) {
-      renderError({
-        title: 'Aluno não encontrado',
-        message: 'Esse aluno não existe ou foi removido.'
-      });
+    const area = await getStudentArea(token);
+    if (!area || !area.student) {
+      renderInvalidLink();
       return;
     }
 
-    student = studentData;
-    workout = activeWorkout;
-    logs = history;
-    if (workout?.sessions.length) selectedSessionId = workout.sessions[0].id;
+    student = area.student;
+    workout = area.active_workout || null;
+    logs = Array.isArray(area.executions) ? area.executions : [];
+    if (student.status === 'ativo' && workout?.sessions?.length) {
+      selectedSessionId = workout.sessions[0].id;
+    }
 
     refs.loading.classList.add('hidden');
     renderAll();
   } catch (err) {
-    if (seq !== requestSeq) return;
     console.error('[student-view] Falha ao carregar área do aluno:', err);
     renderError({
       title: 'Erro ao carregar',
-      message: 'Não foi possível carregar sua área. Tente novamente.',
-      retry: () => loadStudentData(studentId)
+      message: 'Não foi possível carregar sua área agora. Verifique sua conexão e tente novamente.',
+      retry: loadArea
     });
   }
-}
-
-async function loadInitial() {
-  refs.error.classList.add('hidden');
-  refs.root.classList.add('hidden');
-  refs.loading.classList.remove('hidden');
-  refs.picker.disabled = true;
-
-  try {
-    allStudents = await getStudents();
-  } catch (err) {
-    console.error('[student-view] Falha ao carregar alunos:', err);
-    renderError({
-      title: 'Erro ao carregar',
-      message: 'Não foi possível carregar os alunos. Tente novamente.',
-      retry: loadInitial
-    });
-    return;
-  }
-
-  if (allStudents.length === 0) {
-    refs.picker.innerHTML = '<option value="">Nenhum aluno cadastrado</option>';
-    renderError({
-      title: 'Nenhum aluno cadastrado',
-      message: 'Cadastre um aluno na área do personal para vê-lo aqui.'
-    });
-    return;
-  }
-
-  selectedStudentId = readInitialStudentId();
-  populateStudentSelect();
-  rememberStudent(selectedStudentId);
-  await loadStudentData(selectedStudentId);
 }
 
 /* ---------- Init ---------- */
 
 function init() {
   refs = {
-    picker: document.getElementById('student-picker'),
     loading: document.getElementById('loading-state'),
     error: document.getElementById('error-state'),
     root: document.getElementById('student-root')
   };
-
-  refs.picker.addEventListener('change', () => {
-    const id = Number(refs.picker.value);
-    if (!id) return;
-    selectedStudentId = id;
-    rememberStudent(id);
-    loadStudentData(id);
-  });
 
   refs.root.addEventListener('click', onRootClick);
   refs.root.addEventListener('submit', onRootSubmit);
   refs.root.addEventListener('input', onRootInput);
   refs.root.addEventListener('keydown', onRootKeydown);
 
-  loadInitial();
+  token = readToken();
+  loadArea();
 }
 
 if (document.readyState === 'loading') {

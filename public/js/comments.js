@@ -6,14 +6,14 @@
 //
 //  - agrupa por thread (um execution_log com feedback = um card);
 //  - destaca as que estão "Aguardando resposta" (última mensagem
-//    é do aluno) — awaiting_reply vem calculado do mock-api;
+//    é do aluno) — awaiting_reply vem calculado pela API;
 //  - busca por aluno/treino/sessão/exercício/mensagem + filtro
 //    por situação;
 //  - rascunhos de resposta ficam em memória (Map) e sobrevivem a
 //    re-renderizações causadas por busca/filtro/resposta.
 // ============================================================
 
-import { getFeedbackThreads, addFeedback } from './mock-api.js';
+import { getFeedbackThreads, addFeedback } from './api.js';
 import { toast } from './toast.js';
 
 /* ---------- Estado ---------- */

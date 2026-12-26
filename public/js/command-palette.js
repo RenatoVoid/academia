@@ -10,7 +10,7 @@
 // Carregada pelo layout.js em todas as páginas do personal.
 // ============================================================
 
-import { getStudents, getWorkouts } from './mock-api.js';
+import { getStudents, getWorkouts } from './api.js';
 
 const GROUP_ICONS = {
   'Ações': `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>`,
@@ -79,13 +79,6 @@ const ACTION_ITEMS = [
     hint: 'Conversas pendentes com alunos',
     href: '/comments?filtro=aguardando',
     keywords: 'comentarios aguardando responder mensagens feedback pendentes'
-  },
-  {
-    group: 'Ações',
-    label: 'Área do aluno',
-    hint: 'Abrir a visão pública do aluno',
-    href: '/student-view',
-    keywords: 'area do aluno registrar treino visao publica estudante'
   }
 ];
 

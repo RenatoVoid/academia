@@ -1,7 +1,7 @@
 // ============================================================
 // students.js — controlador da página /students
 // ------------------------------------------------------------
-// Responsável por: carregar alunos via mock-api, filtrar/buscar,
+// Responsável por: carregar alunos via API, filtrar/buscar,
 // renderizar tabela, abrir modais de criar/editar/arquivar.
 // ============================================================
 
@@ -10,8 +10,9 @@ import {
   createStudent,
   updateStudent,
   archiveStudent,
-  reactivateStudent
-} from './mock-api.js';
+  reactivateStudent,
+  rotateStudentToken
+} from './api.js';
 import { openModal } from './modal.js';
 import { openConfirm } from './confirm.js';
 import { toast } from './toast.js';
@@ -46,6 +47,37 @@ const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPE_MAP[
 
 const normalize = (s) =>
   String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// Link público individual do aluno (o token é a credencial de acesso).
+function areaHref(student) {
+  return student?.access_token ? `/aluno/${encodeURIComponent(student.access_token)}` : '/students';
+}
+function areaUrl(student) {
+  return `${window.location.origin}${areaHref(student)}`;
+}
+
+// Copia texto com fallback para navegadores sem Clipboard API (ex.: HTTP na LAN).
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
 
 function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -160,7 +192,7 @@ function renderTable(students) {
           <td data-label="Status"><span class="badge ${badge.cls}">${badge.label}</span></td>
           <td data-label="Último treino" class="text-mono">${formatLastWorkout(s.last_workout_days_ago)}</td>
           <td class="table__actions">
-            <a class="btn btn--ghost btn--sm" href="/student-view?student=${s.id}" target="_blank" rel="noopener" title="Abrir área do aluno" aria-label="Abrir área do aluno de ${escapeHtml(s.name)}">${ICONS.eye}<span class="table-action__label">Área</span></a>
+            <a class="btn btn--ghost btn--sm" href="${areaHref(s)}" target="_blank" rel="noopener" title="Abrir área do aluno (link individual)" aria-label="Abrir área do aluno de ${escapeHtml(s.name)}">${ICONS.eye}<span class="table-action__label">Área</span></a>
             <button class="btn btn--ghost btn--sm" type="button" data-action="edit" data-id="${s.id}" title="Editar" aria-label="Editar ${escapeHtml(s.name)}">${ICONS.edit}<span class="table-action__label">Editar</span></button>
             ${archiveBtn}
           </td>
@@ -341,6 +373,80 @@ function openStudentForm(student) {
     form.querySelector('#student-birth').value = student.birth_date || '';
     form.querySelector('#student-goal').value = student.goal || '';
     form.querySelector('#student-notes').value = student.notes || '';
+
+    // Link individual da área do aluno: copiar ou invalidar/gerar outro.
+    const linkBlock = document.createElement('div');
+    linkBlock.className = 'field student-link';
+    linkBlock.innerHTML = `
+      <label class="field__label" for="student-link-url">Link do aluno</label>
+      <div class="student-link__row">
+        <input class="input student-link__input" id="student-link-url" type="text"
+               readonly value="${escapeHtml(areaUrl(student))}"
+               aria-label="Link individual da área do aluno">
+        <button class="btn btn--secondary btn--sm" type="button" id="copy-student-link">Copiar</button>
+      </div>
+      <p class="field__hint">
+        Quem abrir este link entra direto na área do aluno, sem login.
+        Gere um novo link para invalidar o antigo (útil se o link vazou).
+      </p>
+      <button class="btn btn--ghost btn--sm student-link__rotate" type="button" id="rotate-student-link">
+        Gerar novo link
+      </button>
+    `;
+    form.appendChild(linkBlock);
+
+    const linkInput = linkBlock.querySelector('#student-link-url');
+    const copyBtn = linkBlock.querySelector('#copy-student-link');
+    const rotateBtn = linkBlock.querySelector('#rotate-student-link');
+    linkInput.addEventListener('focus', () => linkInput.select());
+
+    copyBtn.addEventListener('click', async () => {
+      const ok = await copyText(linkInput.value);
+      toast({
+        message: ok ? 'Link copiado.' : 'Não foi possível copiar. Selecione o texto e copie manualmente.',
+        type: ok ? 'success' : 'error'
+      });
+      if (ok) {
+        copyBtn.textContent = 'Copiado!';
+        setTimeout(() => { copyBtn.textContent = 'Copiar'; }, 1600);
+      } else {
+        linkInput.focus();
+        linkInput.select();
+      }
+    });
+
+    // Confirmação em dois cliques dentro do próprio modal (o modal.js só
+    // permite um modal aberto por vez, então não abre outro por cima).
+    let rotateArmed = false;
+    let rotateTimer = null;
+    rotateBtn.addEventListener('click', async () => {
+      if (!rotateArmed) {
+        rotateArmed = true;
+        rotateBtn.textContent = 'Confirmar: gerar novo link (invalida o atual)';
+        rotateTimer = setTimeout(() => {
+          rotateArmed = false;
+          rotateBtn.textContent = 'Gerar novo link';
+        }, 5000);
+        return;
+      }
+      clearTimeout(rotateTimer);
+      rotateArmed = false;
+      rotateBtn.disabled = true;
+      rotateBtn.textContent = 'Gerando…';
+      try {
+        const updated = await rotateStudentToken(student.id);
+        student.access_token = updated.access_token;
+        linkInput.value = areaUrl(updated);
+        toast({ message: 'Novo link gerado. O link antigo deixou de funcionar.', type: 'success' });
+        await refresh();
+      } catch (err) {
+        console.error('[students] Falha ao gerar novo link:', err);
+        toast({ message: err?.message || 'Não foi possível gerar um novo link.', type: 'error' });
+      } finally {
+        rotateBtn.disabled = false;
+        rotateBtn.textContent = 'Gerar novo link';
+      }
+    });
   }
 
   const cancelBtn = document.createElement('button');

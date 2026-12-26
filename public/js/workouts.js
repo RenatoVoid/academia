@@ -1,7 +1,7 @@
 // ============================================================
 // workouts.js — controlador da página /workouts
 // ------------------------------------------------------------
-// Carrega alunos + treinos do aluno selecionado via mock-api,
+// Carrega alunos + treinos do aluno selecionado via API,
 // agrupa em Ativos / Rascunhos / Arquivados e trata as ações:
 // novo treino, duplicar, ativar (arquivando o ativo anterior),
 // arquivar e excluir. "Editar" leva ao editor /workouts/:id.
@@ -18,7 +18,7 @@ import {
   activateWorkout,
   archiveWorkout,
   deleteWorkout
-} from './mock-api.js';
+} from './api.js';
 import { openModal } from './modal.js';
 import { openConfirm } from './confirm.js';
 import { toast } from './toast.js';
