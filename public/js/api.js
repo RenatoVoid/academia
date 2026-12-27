@@ -8,7 +8,7 @@
 // lê o token. Se uma rota protegida responder 401, a página volta
 // para /login?next=<tela atual>. As rotas de auth e da área do aluno
 // (/student-area…, tanto por login quanto por token) não disparam
-// esse redirecionamento — o aluno nunca é mandado ao login do personal.
+// esse redirecionamento — o aluno nunca é mandado ao login do admin.
 // ============================================================
 
 const API_BASE = '/api';
@@ -128,8 +128,8 @@ export function rotateStudentToken(id) {
   return request('POST', `/students/${enc(id)}/rotate-token`);
 }
 
-// Login/senha do aluno (o personal cria e entrega ao aluno).
-// password em branco mantém a senha atual.
+// Login/senha do aluno (suporte do admin). O caminho normal é o
+// autocadastro do próprio aluno em /aluno. Senha em branco mantém a atual.
 export function setStudentAccess(id, data) {
   return request('PUT', `/students/${enc(id)}/access`, data);
 }
@@ -137,6 +137,16 @@ export function setStudentAccess(id, data) {
 // Remove o login do aluno (o link individual continua valendo).
 export function removeStudentAccess(id) {
   return request('DELETE', `/students/${enc(id)}/access`);
+}
+
+// Admin gera/regenera o treino do aluno a partir da anamnese salva.
+export function generateStudentWorkout(id) {
+  return request('POST', `/students/${enc(id)}/generate-workout`);
+}
+
+// Status do provedor de IA configurado por ambiente (chave não é exposta).
+export function getAiStatus() {
+  return request('GET', '/ai/status');
 }
 
 /* ---------- Dashboard ---------- */
@@ -248,7 +258,7 @@ export function reorderExercises(sessionId, orderedIds) {
   });
 }
 
-/* ---------- Execuções e feedback (personal autenticado) ---------- */
+/* ---------- Execuções e feedback (admin autenticado) ---------- */
 
 export function getActiveWorkout(studentId) {
   return request('GET', `/students/${enc(studentId)}/active-workout`);
@@ -281,7 +291,7 @@ export function getFeedbackThreads() {
 
 /* ---------- Área pública do aluno (link individual por token) ---------- */
 // O token vai na URL da própria rota; o servidor resolve dono e aluno
-// a partir dele. Nunca há cookie de sessão do personal nessas chamadas.
+// a partir dele. Nunca há cookie de sessão do admin nessas chamadas.
 
 export function getStudentArea(token) {
   return request('GET', `/student-area/${enc(token)}`);
@@ -295,10 +305,48 @@ export function addFeedbackByToken(token, data) {
   return request('POST', `/student-area/${enc(token)}/feedback`, data);
 }
 
-/* ---------- Login do aluno (sessão própria, cookie separado) ---------- */
+export function saveOnboardingByToken(token, data) {
+  return request('POST', `/student-area/${enc(token)}/onboarding`, data);
+}
+
+export function regenerateWorkoutByToken(token) {
+  return request('POST', `/student-area/${enc(token)}/regenerate`);
+}
+
+export function getExerciseOptionsByToken(token) {
+  return request('GET', `/student-area/${enc(token)}/exercise-options`);
+}
+
+export function getExerciseAlternativesByToken(token, exerciseId) {
+  return request('GET', `/student-area/${enc(token)}/exercises/${enc(exerciseId)}/alternatives`);
+}
+
+export function updateExerciseByToken(token, exerciseId, data) {
+  return request('PUT', `/student-area/${enc(token)}/exercises/${enc(exerciseId)}`, data);
+}
+
+export function deleteExerciseByToken(token, exerciseId) {
+  return request('DELETE', `/student-area/${enc(token)}/exercises/${enc(exerciseId)}`);
+}
+
+export function replaceExerciseByToken(token, exerciseId, libraryKey) {
+  return request('POST', `/student-area/${enc(token)}/exercises/${enc(exerciseId)}/replace`, {
+    library_key: libraryKey
+  });
+}
+
+export function addExerciseByToken(token, sessionId, data) {
+  return request('POST', `/student-area/${enc(token)}/sessions/${enc(sessionId)}/exercises`, data);
+}
+
+/* ---------- Conta do aluno (autocadastro + login, cookie separado) ---------- */
 
 export function getStudentAuthMe() {
   return request('GET', '/student-auth/me');
+}
+
+export function studentRegister(data) {
+  return request('POST', '/student-auth/register', data);
 }
 
 export function studentLogin(login, password) {
@@ -321,4 +369,38 @@ export function submitMyExecution(data) {
 
 export function addMyFeedback(data) {
   return request('POST', '/student-area/feedback', data);
+}
+
+export function saveMyOnboarding(data) {
+  return request('POST', '/student-area/onboarding', data);
+}
+
+export function regenerateMyWorkout() {
+  return request('POST', '/student-area/regenerate');
+}
+
+export function getMyExerciseOptions() {
+  return request('GET', '/student-area/exercise-options');
+}
+
+export function getMyExerciseAlternatives(exerciseId) {
+  return request('GET', `/student-area/exercises/${enc(exerciseId)}/alternatives`);
+}
+
+export function updateMyExercise(exerciseId, data) {
+  return request('PUT', `/student-area/exercises/${enc(exerciseId)}`, data);
+}
+
+export function deleteMyExercise(exerciseId) {
+  return request('DELETE', `/student-area/exercises/${enc(exerciseId)}`);
+}
+
+export function replaceMyExercise(exerciseId, libraryKey) {
+  return request('POST', `/student-area/exercises/${enc(exerciseId)}/replace`, {
+    library_key: libraryKey
+  });
+}
+
+export function addMyExercise(sessionId, data) {
+  return request('POST', `/student-area/sessions/${enc(sessionId)}/exercises`, data);
 }

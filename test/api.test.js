@@ -15,6 +15,8 @@ const { DatabaseSync } = require('node:sqlite');
 
 const { createStore } = require('../server/store');
 const { createApp } = require('../server/app');
+const { generateWorkoutPlan, buildLocalPlan, normalizeAiPlan, getAiConfig } = require('../server/workout-generator');
+const { getExerciseByKey, isExerciseAllowed } = require('../server/exercise-library');
 
 async function startApp(options = {}) {
   const store = createStore({ filename: ':memory:', ...options });
@@ -114,9 +116,13 @@ test('seed, dashboard, leituras básicas e rotas estáticas', async () => {
     assert.equal(students.data.length, 7);
     assert.deepEqual(Object.keys(students.data[0]).sort(), [
       'access_token', 'birth_date', 'email', 'goal', 'has_access', 'id', 'last_workout_days_ago',
-      'login', 'name', 'notes', 'owner_id', 'phone', 'status'
+      'login', 'name', 'notes', 'onboarding', 'onboarding_completed', 'owner_id', 'phone', 'status'
     ]);
-    // Seed não cria login de aluno: credenciais são definidas pelo personal.
+    // Seed já traz a anamnese respondida (para o admin ver o novo fluxo).
+    assert.equal(students.data[0].onboarding_completed, true);
+    assert.equal(students.data[0].onboarding.goal, 'hipertrofia');
+    assert.equal(students.data[0].onboarding.location, 'academia');
+    // Seed não cria login de aluno: as credenciais são criadas pelo próprio aluno.
     assert.equal(students.data[0].login, null);
     assert.equal(students.data[0].has_access, false);
     assert.equal(typeof students.data[0].access_token, 'string');
@@ -502,7 +508,7 @@ test('execuções e feedback: validações, registro, thread e filtros', async (
     r = await call('POST', '/feedback', { execution_log_id: 999, message: 'Oi' });
     assert.equal(r.status, 404);
     assert.equal(r.data.error, 'Registro de treino não encontrado.');
-    r = await call('POST', '/feedback', { execution_log_id: 5, message: 'Oi', author_role: 'admin' });
+    r = await call('POST', '/feedback', { execution_log_id: 5, message: 'Oi', author_role: 'instrutor' });
     assert.equal(r.data.error, 'Autor do comentário inválido.');
     r = await call('POST', '/feedback', { execution_log_id: 5, message: '   ' });
     assert.equal(r.data.error, 'Escreva um comentário antes de enviar.');
@@ -520,9 +526,10 @@ test('execuções e feedback: validações, registro, thread e filtros', async (
     assert.equal(thread.last_activity_at, fb1.data.created_at);
 
     const fb2 = await call('POST', '/feedback', {
-      execution_log_id: 5, message: 'Excelente!', author_role: 'personal'
+      execution_log_id: 5, message: 'Excelente!', author_role: 'admin'
     });
     assert.equal(fb2.data.id, 7);
+    assert.equal(fb2.data.author_role, 'admin');
     thread = (await call('GET', '/feedback-threads')).data.find((t) => t.id === 5);
     assert.equal(thread.awaiting_reply, false);
     assert.deepEqual(thread.feedback.map((f) => f.id), [6, 7]);
@@ -642,7 +649,7 @@ test('perfil, backup, importação validada e restauração da demonstração', 
     const reset = await call('POST', '/demo/reset');
     assert.equal(reset.data, true);
     assert.equal((await call('GET', '/students')).data.length, 7);
-    assert.equal((await call('GET', '/profile')).data.name, 'Personal Trainer');
+    assert.equal((await call('GET', '/profile')).data.name, 'Admin');
     assert.equal((await call('GET', '/workouts/1')).data.status, 'ativo');
     assert.equal((await call('POST', '/students', { name: 'Pós Reset' })).data.id, 8);
   });
@@ -832,8 +839,8 @@ test('contas: primeiro acesso assume a demo, cadastro, login, logout e proteçã
     assert.deepEqual(r.data, {
       has_users: false,
       can_claim: true,
-      legacy_email: ACCOUNT.email,
-      legacy_name: ACCOUNT.name
+      legacy_email: 'admin@example.com',
+      legacy_name: 'Admin'
     });
     assert.equal(store.forOwner(1).getStudents().length, 7);
     assert.ok(store.forOwner(1).getWorkouts().length === 5);
@@ -1059,6 +1066,10 @@ test('multi-tenant: cada conta só vê os próprios dados', async () => {
     const bWorkout = (await clientB('GET', '/workouts')).data
       .find((w) => w.name === 'Hipertrofia — Fase 1' && w.status === 'ativo');
     assert.ok(bWorkout);
+    // A anamnese e a origem do treino viajam no backup.
+    assert.equal(bAna.onboarding_completed, true);
+    assert.equal(bAna.onboarding.goal, 'hipertrofia');
+    assert.equal(bWorkout.source, 'seed');
     const bTree = (await clientB('GET', `/workouts/${bWorkout.id}`)).data;
     assert.equal(bTree.sessions.length, 2);
     assert.equal(bTree.sessions[0].exercises.length, 4);
@@ -1079,7 +1090,7 @@ test('multi-tenant: cada conta só vê os próprios dados', async () => {
     assert.equal(r.data, true);
     assert.equal((await clientB('GET', '/students')).data.length, 7);
     assert.deepEqual((await clientB('GET', '/profile')).data, {
-      name: 'Personal Trainer', email: 'b@example.com'
+      name: 'Admin', email: 'b@example.com'
     });
     assert.equal(JSON.stringify((await clientA('GET', '/students')).data), aSnapshot);
     // B não herdou sessões nem contas do A; store continua com 2 contas.
@@ -1101,7 +1112,7 @@ test('área pública do aluno: link por token, registro, feedback e revogação'
     assert.equal(r.data, null);
     r = await publicClient('POST', '/student-area/token-invalido-123456/executions', {});
     assert.equal(r.status, 404);
-    assert.equal(r.data.error, 'Link inválido ou expirado. Peça um novo link ao seu personal.');
+    assert.equal(r.data.error, 'Link inválido ou expirado. Peça um novo link ao suporte.');
     r = await publicClient('POST', '/student-area/token-invalido-123456/feedback', {});
     assert.equal(r.status, 404);
 
@@ -1109,7 +1120,7 @@ test('área pública do aluno: link por token, registro, feedback e revogação'
     r = await publicClient('GET', `/student-area/${ana.access_token}`);
     assert.equal(r.status, 200);
     assert.deepEqual(Object.keys(r.data).sort(), ['active_workout', 'executions', 'student']);
-    assert.deepEqual(Object.keys(r.data.student).sort(), ['goal', 'name', 'status']);
+    assert.deepEqual(Object.keys(r.data.student).sort(), ['goal', 'name', 'onboarding', 'onboarding_completed', 'status']);
     assert.equal(r.data.student.name, 'Ana Beatriz Souza');
     assert.equal(r.data.active_workout.name, 'Hipertrofia — Fase 1');
     assert.equal(r.data.executions.length, 2);
@@ -1176,7 +1187,14 @@ test('área pública do aluno: link por token, registro, feedback e revogação'
     await call('POST', `/students/${ana.id}/archive`);
     r = await publicClient('GET', `/student-area/${ana.access_token}`);
     assert.deepEqual(r.data, {
-      student: { name: 'Ana Beatriz Souza', goal: 'Hipertrofia', status: 'inativo' },
+      student: {
+        name: 'Ana Beatriz Souza', goal: 'Hipertrofia', status: 'inativo',
+        onboarding: {
+          goal: 'hipertrofia', experience: 'intermediario', split: 'abc',
+          days_per_week: 4, location: 'academia', equipment: [], limitations: null
+        },
+        onboarding_completed: true
+      },
       active_workout: null,
       executions: []
     });
@@ -1277,7 +1295,7 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
     // Login certo: cookie próprio do aluno, distinto do cookie do personal.
     r = await studentAna('POST', '/student-auth/login', { login: 'ANA.SOUZA', password: 'treino123' });
     assert.equal(r.status, 200);
-    assert.deepEqual(Object.keys(r.data).sort(), ['goal', 'id', 'login', 'name', 'status']);
+    assert.deepEqual(Object.keys(r.data).sort(), ['goal', 'has_onboarding', 'id', 'login', 'name', 'status']);
     assert.equal(r.data.id, ana.id);
     assert.equal(r.data.login, 'ana.souza');
     assert.equal(r.data.owner_id, undefined);
@@ -1289,7 +1307,10 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
 
     // /student-auth/me identifica o aluno logado; sem cookie, null.
     r = await studentAna('GET', '/student-auth/me');
-    assert.deepEqual(r.data, { name: 'Ana Beatriz Souza', login: 'ana.souza', status: 'ativo', goal: 'Hipertrofia' });
+    assert.deepEqual(r.data, {
+      name: 'Ana Beatriz Souza', login: 'ana.souza', status: 'ativo',
+      goal: 'Hipertrofia', has_onboarding: true
+    });
     assert.equal((await makeClient()('GET', '/student-auth/me')).data, null);
 
     // Cookie do personal sozinho não abre a área do aluno por sessão.
@@ -1304,7 +1325,7 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
     r = await studentAna('GET', '/student-area');
     assert.equal(r.status, 200);
     assert.deepEqual(Object.keys(r.data).sort(), ['active_workout', 'executions', 'student']);
-    assert.deepEqual(Object.keys(r.data.student).sort(), ['goal', 'name', 'status']);
+    assert.deepEqual(Object.keys(r.data.student).sort(), ['goal', 'name', 'onboarding', 'onboarding_completed', 'status']);
     assert.equal(r.data.student.name, 'Ana Beatriz Souza');
     assert.equal(r.data.active_workout.name, 'Hipertrofia — Fase 1');
     const areaJson = JSON.stringify(r.data);
@@ -1447,15 +1468,15 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
     const bStudent = (await personalB('POST', '/students', { name: 'Aluno B' })).data;
     // Aluno do A usa login que já pertence a aluno do B? Bruno não tem login
     // após importar; configure um login no B e tente repetir no A.
-    r = await personalB('PUT', `/students/${bStudent.id}/access`, { login: 'unico.login', password: '1234' });
+    r = await personalB('PUT', `/students/${bStudent.id}/access`, { login: 'unico.login', password: 'senha123' });
     assert.equal(r.status, 200);
-    r = await personalB('PUT', `/students/${anaNow.id}/access`, { login: 'unico.login', password: '1234' });
+    r = await personalB('PUT', `/students/${anaNow.id}/access`, { login: 'unico.login', password: 'senha123' });
     assert.equal(r.status, 404);
-    r = await personalA('PUT', `/students/${anaNow.id}/access`, { login: 'unico.login', password: '1234' });
+    r = await personalA('PUT', `/students/${anaNow.id}/access`, { login: 'unico.login', password: 'senha123' });
     assert.equal(r.status, 409);
     // O login do aluno do B funciona no login público, isolado no escopo do B.
     const bAluno = makeClient();
-    r = await bAluno('POST', '/student-auth/login', { login: 'unico.login', password: '1234' });
+    r = await bAluno('POST', '/student-auth/login', { login: 'unico.login', password: 'senha123' });
     assert.equal(r.status, 200);
     r = await bAluno('GET', '/student-area');
     assert.equal(r.status, 200);
@@ -1471,7 +1492,7 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
       r = await brute('POST', '/student-auth/login', { login: 'unico.login', password: 'errada' });
       assert.equal(r.status, 401);
     }
-    r = await brute('POST', '/student-auth/login', { login: 'unico.login', password: '1234' });
+    r = await brute('POST', '/student-auth/login', { login: 'unico.login', password: 'senha123' });
     assert.equal(r.status, 429);
     assert.match(r.data.error, /Muitas tentativas/);
     // O bloqueio é por (IP + login): outro login do mesmo IP segue entrando.
@@ -1485,7 +1506,7 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
     assert.match(homeHtml, /href="\/aluno"/);
     assert.match(homeHtml, /href="\/login"/);
     assert.match(homeHtml, /Sou aluno/i);
-    assert.match(homeHtml, /Sou personal/i);
+    assert.match(homeHtml, /Sou admin/i);
 
     const alunoPage = await fetch(`${baseUrl}/aluno`, { redirect: 'manual' });
     assert.equal(alunoPage.status, 200);
@@ -1497,9 +1518,535 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
     assert.equal(tokenPage.status, 200);
     assert.match(await tokenPage.text(), /student-view\.js/);
 
-    // Páginas do personal continuam exigindo login (aluno não entra nelas).
+    // Páginas do admin continuam exigindo login (aluno não entra nelas).
     const dash = await fetch(`${baseUrl}/dashboard`, { redirect: 'manual' });
     assert.equal(dash.status, 302);
     assert.match(dash.headers.get('location'), /^\/login\?next=/);
   });
+});
+
+test('autocadastro do aluno: conta própria, anamnese gera treino local e admin acompanha', async () => {
+  await withAnonApp(async ({ makeClient }) => {
+    const aluno = makeClient();
+
+    // Validações do autocadastro.
+    let r = await aluno('POST', '/student-auth/register', {});
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Nome é obrigatório.');
+    r = await aluno('POST', '/student-auth/register', { name: 'Ana', login: 'ab', password: 'senha123' });
+    assert.equal(r.status, 400);
+    assert.match(r.data.error, /3 a 30 caracteres/);
+    r = await aluno('POST', '/student-auth/register', { name: 'Ana', login: 'ana.nova', password: '12345' });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'A senha deve ter pelo menos 6 caracteres.');
+    r = await aluno('POST', '/student-auth/register', {
+      name: 'Ana', login: 'ana.nova', password: 'senha123', confirm: 'outra123'
+    });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'As senhas não conferem.');
+
+    // Autocadastro válido: o aluno já entra com cookie próprio.
+    r = await aluno('POST', '/student-auth/register', {
+      name: '  Aluno Novo  ', login: 'Aluno.Novo', password: 'senha123', confirm: 'senha123'
+    });
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.data).sort(), ['goal', 'has_onboarding', 'id', 'login', 'name', 'status']);
+    assert.equal(r.data.name, 'Aluno Novo');
+    assert.equal(r.data.login, 'aluno.novo');
+    assert.equal(r.data.status, 'ativo');
+    assert.equal(r.data.goal, null);
+    assert.equal(r.data.has_onboarding, false);
+    assert.equal(r.data.id, 8);
+    assert.ok(aluno.getStudentCookie()?.startsWith('grimorio_aluno_session='));
+    assert.equal(aluno.getCookie(), null);
+    const registerJson = JSON.stringify(r.data);
+    assert.equal(registerJson.includes('senha123'), false);
+    assert.equal(registerJson.includes('password_hash'), false);
+    assert.equal(registerJson.includes('access_token'), false);
+    assert.equal(registerJson.includes('owner_id'), false);
+
+    // Login único global (normalizado em minúsculas).
+    r = await makeClient()('POST', '/student-auth/register', {
+      name: 'Outro', login: 'ALUNO.NOVO', password: 'senha123'
+    });
+    assert.equal(r.status, 409);
+    assert.equal(r.data.error, 'Este login já está em uso. Escolha outro.');
+
+    // Sessão do aluno identifica a conta; área inicial sem anamnese/treino.
+    r = await aluno('GET', '/student-auth/me');
+    assert.deepEqual(r.data, {
+      name: 'Aluno Novo', login: 'aluno.novo', status: 'ativo', goal: null, has_onboarding: false
+    });
+    r = await aluno('GET', '/student-area');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.student, {
+      name: 'Aluno Novo', goal: null, status: 'ativo', onboarding: null, onboarding_completed: false
+    });
+    assert.equal(r.data.active_workout, null);
+    assert.deepEqual(r.data.executions, []);
+    r = await aluno('POST', '/student-area/regenerate');
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Preencha sua anamnese antes de gerar o treino.');
+    r = await aluno('POST', '/student-area/onboarding', { goal: 'invalido' });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Escolha um objetivo válido.');
+    assert.equal((await makeClient()('GET', '/student-area')).status, 401);
+
+    // Anamnese válida: gera o treino local na hora e já ativa.
+    r = await aluno('POST', '/student-area/onboarding', {
+      goal: 'emagrecimento',
+      experience: 'iniciante',
+      split: 'full_body',
+      days_per_week: 3,
+      location: 'casa',
+      equipment: ['halteres', 'elastico', 'inexistente'],
+      limitations: 'Dor no joelho'
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.generated_with, 'local');
+    assert.equal(r.data.student.goal, 'Emagrecimento');
+    assert.equal(r.data.student.onboarding_completed, true);
+    assert.deepEqual(r.data.student.onboarding, {
+      goal: 'emagrecimento',
+      experience: 'iniciante',
+      split: 'full_body',
+      days_per_week: 3,
+      location: 'casa',
+      equipment: ['halteres', 'elastico'],
+      limitations: 'Dor no joelho'
+    });
+    const plan = r.data.active_workout;
+    assert.equal(plan.source, 'local');
+    assert.equal(plan.status, 'ativo');
+    assert.equal(plan.edited_by_student, false);
+    assert.equal(plan.name, 'Emagrecimento · Full body');
+    assert.equal(plan.goal, 'Emagrecimento');
+    assert.match(plan.notes, /Cuidados: Dor no joelho/);
+    assert.equal(plan.sessions.length, 3);
+
+    const intake = r.data.student.onboarding;
+    for (const session of plan.sessions) {
+      assert.ok(session.exercises.length > 0);
+      const keys = new Set();
+      for (const ex of session.exercises) {
+        assert.ok(ex.library_key);
+        keys.add(ex.library_key);
+        const lib = getExerciseByKey(ex.library_key);
+        assert.ok(lib);
+        assert.equal(isExerciseAllowed(lib, intake), true);
+        assert.equal(ex.pattern, lib.pattern);
+        assert.equal(ex.muscle_group, lib.muscle_group);
+        assert.ok(ex.sets >= 1 && ex.sets <= 20);
+      }
+      assert.equal(keys.size, session.exercises.length);
+    }
+    // Nada de barra/máquina/polia/kettlebell: o aluno só tem halteres e elástico.
+    const usedEquip = plan.sessions
+      .flatMap((s) => s.exercises)
+      .map((e) => getExerciseByKey(e.library_key).equipment);
+    assert.equal(usedEquip.some((eq) => ['barra', 'maquinas', 'polia', 'kettlebell'].includes(eq)), false);
+
+    // Regenerar arquiva o treino ativo anterior e cria outro local.
+    r = await aluno('POST', '/student-area/regenerate');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.generated_with, 'local');
+    assert.notEqual(r.data.active_workout.id, plan.id);
+    assert.equal(r.data.active_workout.sessions.length, 3);
+    assert.equal(r.data.active_workout.source, 'local');
+
+    // O admin (que assume a conta legada) enxerga o aluno, a anamnese e o treino.
+    const admin = makeClient();
+    r = await admin('POST', '/auth/register', ACCOUNT);
+    assert.equal(r.status, 200);
+    const adminStudents = (await admin('GET', '/students')).data;
+    const found = adminStudents.find((s) => s.login === 'aluno.novo');
+    assert.ok(found);
+    assert.equal(found.onboarding_completed, true);
+    assert.equal(found.onboarding.goal, 'emagrecimento');
+    assert.equal(found.has_access, true);
+
+    r = await admin('POST', `/students/${found.id}/generate-workout`);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.generated_with, 'local');
+    assert.equal(r.data.workout.source, 'local');
+    assert.equal(r.data.workout.status, 'ativo');
+    assert.equal(r.data.workout.sessions.length, 3);
+
+    const aiStatus = await admin('GET', '/ai/status');
+    assert.equal(aiStatus.status, 200);
+    assert.equal(aiStatus.data.provider, 'openai-compatible');
+    assert.equal(typeof aiStatus.data.configured, 'boolean');
+    assert.equal(typeof aiStatus.data.model, 'string');
+
+    // Aluno cadastrado pelo admin sem anamnese: gerar pelo painel falha,
+    // mas o link individual permite responder a anamnese.
+    const plain = (await admin('POST', '/students', { name: 'Sem Anamnese' })).data;
+    r = await admin('POST', `/students/${plain.id}/generate-workout`);
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Aluno ainda não preencheu a anamnese.');
+    r = await makeClient()('POST', '/student-area/token-invalido-123456/onboarding', {
+      goal: 'saude', experience: 'iniciante', split: 'full_body',
+      days_per_week: 2, location: 'academia'
+    });
+    assert.equal(r.status, 404);
+    assert.equal(r.data.error, 'Link inválido ou expirado. Peça um novo link ao suporte.');
+    r = await makeClient()('POST', `/student-area/${plain.access_token}/onboarding`, {
+      goal: 'saude', experience: 'iniciante', split: 'full_body',
+      days_per_week: 2, location: 'academia', equipment: [], limitations: ''
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.generated_with, 'local');
+    assert.equal(r.data.student.onboarding_completed, true);
+    assert.equal(r.data.active_workout.source, 'local');
+    assert.equal(r.data.active_workout.sessions.length, 2);
+
+    // Backup guarda anamnese e origem do treino, sem credenciais do aluno.
+    const backup = (await admin('GET', '/backup')).data;
+    const bStudent = backup.data.students.find((s) => s.name === 'Aluno Novo');
+    assert.ok(bStudent);
+    assert.equal(bStudent.onboarding_completed, true);
+    assert.equal(bStudent.onboarding.goal, 'emagrecimento');
+    assert.equal(Object.keys(bStudent).includes('login'), false);
+    const backupJson = JSON.stringify(backup);
+    assert.equal(backupJson.includes('senha123'), false);
+    const generatedBackup = backup.data.workouts.filter(
+      (w) => w.student_id === found.id && w.source === 'local'
+    );
+    assert.ok(generatedBackup.length >= 1);
+
+    // Logout encerra a sessão do aluno.
+    r = await aluno('POST', '/student-auth/logout');
+    assert.equal(r.data, true);
+    assert.equal(aluno.getStudentCookie(), null);
+    assert.equal((await aluno('GET', '/student-area')).status, 401);
+    assert.equal((await aluno('GET', '/student-auth/me')).data, null);
+  });
+});
+
+test('aluno ajusta o próprio treino: alternativas, edição, troca, remoção, adição e comentários', async () => {
+  await withAnonApp(async ({ makeClient }) => {
+    const aluno = makeClient();
+    let r = await aluno('POST', '/student-auth/register', {
+      name: 'Aluno Ajustes', login: 'aluno.ajustes', password: 'senha123'
+    });
+    assert.equal(r.status, 200);
+    const intake = {
+      goal: 'emagrecimento', experience: 'iniciante', split: 'full_body', days_per_week: 3,
+      location: 'casa', equipment: ['halteres', 'elastico'], limitations: 'Dor no joelho'
+    };
+    r = await aluno('POST', '/student-area/onboarding', intake);
+    assert.equal(r.status, 200);
+    const plan = r.data.active_workout;
+    const session = plan.sessions[0];
+    const target = session.exercises[0];
+
+    // Opções liberadas para "adicionar exercício".
+    r = await aluno('GET', '/student-area/exercise-options');
+    assert.equal(r.status, 200);
+    assert.ok(r.data.exercises.length > 5);
+    assert.deepEqual(Object.keys(r.data.exercises[0]).sort(), [
+      'equipment', 'equipment_label', 'key', 'level', 'muscle_group',
+      'muscle_label', 'name', 'notes', 'pattern', 'pattern_label'
+    ]);
+    for (const ex of r.data.exercises) {
+      const lib = getExerciseByKey(ex.key);
+      assert.ok(lib);
+      assert.equal(isExerciseAllowed(lib, intake), true);
+      assert.ok(ex.pattern_label && ex.muscle_label && ex.equipment_label);
+    }
+
+    // Alternativas compatíveis para trocar o exercício.
+    r = await aluno('GET', `/student-area/exercises/${target.id}/alternatives`);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.exercise.id, target.id);
+    assert.ok(r.data.alternatives.length > 0);
+    const alt = r.data.alternatives[0];
+    assert.notEqual(alt.key, target.library_key);
+    assert.ok(alt.pattern_label && alt.muscle_label && alt.equipment_label);
+    const altLib = getExerciseByKey(alt.key);
+    assert.ok(altLib && isExerciseAllowed(altLib, intake));
+
+    // Editar séries/repetições/carga/observações do exercício.
+    r = await aluno('PUT', `/student-area/exercises/${target.id}`, {
+      sets: 4, reps: '8–10', load: '10 kg', notes: 'Execução controlada'
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.edited_by_student, true);
+    const edited = r.data.sessions.find((s) => s.id === session.id)
+      .exercises.find((e) => e.id === target.id);
+    assert.equal(edited.sets, 4);
+    assert.equal(edited.reps, '8–10');
+    assert.equal(edited.load, '10 kg');
+    assert.equal(edited.notes, 'Execução controlada');
+    assert.equal(edited.name, target.name);
+    r = await aluno('PUT', `/student-area/exercises/${target.id}`, { sets: 0 });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Séries deve ser um número inteiro entre 1 e 20.');
+
+    // Trocar por um exercício da biblioteca compatível.
+    r = await aluno('POST', `/student-area/exercises/${target.id}/replace`, { library_key: alt.key });
+    assert.equal(r.status, 200);
+    const replaced = r.data.sessions.find((s) => s.id === session.id)
+      .exercises.find((e) => e.id === target.id);
+    assert.equal(replaced.library_key, alt.key);
+    assert.equal(replaced.name, alt.name);
+    assert.equal(replaced.load, null);
+    assert.equal(r.data.edited_by_student, true);
+    r = await aluno('POST', `/student-area/exercises/${target.id}/replace`, { library_key: 'nao-existe' });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Exercício inválido.');
+    r = await aluno('POST', `/student-area/exercises/${target.id}/replace`, { library_key: 'supino-reto-barra' });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Este exercício não é compatível com seu local, equipamentos ou limitações.');
+
+    // Adicionar um exercício extra na sessão.
+    const areaNow = (await aluno('GET', '/student-area')).data;
+    const usedKeys = new Set(
+      areaNow.active_workout.sessions.find((s) => s.id === session.id).exercises.map((e) => e.library_key)
+    );
+    const options = (await aluno('GET', '/student-area/exercise-options')).data.exercises;
+    const addOption = options.find((e) => !usedKeys.has(e.key));
+    assert.ok(addOption);
+    r = await aluno('POST', `/student-area/sessions/${session.id}/exercises`, {
+      library_key: addOption.key, sets: 2, reps: '12', load: '4 kg', notes: 'Extra'
+    });
+    assert.equal(r.status, 200);
+    let sessionState = r.data.sessions.find((s) => s.id === session.id);
+    const added = sessionState.exercises[sessionState.exercises.length - 1];
+    assert.equal(added.library_key, addOption.key);
+    assert.equal(added.name, addOption.name);
+    assert.equal(added.sets, 2);
+    assert.equal(added.reps, '12');
+    assert.equal(added.load, '4 kg');
+    assert.equal(r.data.edited_by_student, true);
+    r = await aluno('POST', `/student-area/sessions/${session.id}/exercises`, { library_key: 'nao-existe' });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Escolha um exercício válido.');
+    r = await aluno('POST', `/student-area/sessions/${session.id}/exercises`, { library_key: 'supino-reto-barra' });
+    assert.equal(r.status, 400);
+    assert.equal(r.data.error, 'Este exercício não é compatível com seu local, equipamentos ou limitações.');
+
+    // Remover o exercício extra.
+    r = await aluno('DELETE', `/student-area/exercises/${added.id}`);
+    assert.equal(r.status, 200);
+    sessionState = r.data.sessions.find((s) => s.id === session.id);
+    assert.equal(sessionState.exercises.some((e) => e.id === added.id), false);
+    assert.equal(r.data.edited_by_student, true);
+    r = await aluno('DELETE', `/student-area/exercises/${added.id}`);
+    assert.equal(r.status, 404);
+    assert.equal(r.data.error, 'Exercício não encontrado.');
+
+    // Outro aluno não mexe nos exercícios do treino dele.
+    const outro = makeClient();
+    r = await outro('POST', '/student-auth/register', {
+      name: 'Outro Aluno', login: 'outro.aluno', password: 'senha123'
+    });
+    assert.equal(r.status, 200);
+    const remaining = sessionState.exercises[0];
+    r = await outro('PUT', `/student-area/exercises/${remaining.id}`, { sets: 2 });
+    assert.equal(r.status, 404);
+    assert.equal(r.data.error, 'Exercício não encontrado no treino ativo do aluno.');
+
+    // Registra o treino e comenta; o papel do aluno é sempre forçado.
+    r = await aluno('POST', '/student-area/executions', {
+      session_id: session.id,
+      exercises: [{ exercise_id: remaining.id, sets_done: 2, load_used: '10 kg' }]
+    });
+    assert.equal(r.status, 200);
+    const logId = r.data.id;
+    assert.equal(r.data.student_name, 'Aluno Ajustes');
+    r = await aluno('POST', '/student-area/feedback', {
+      execution_log_id: logId, author_role: 'admin', message: 'Me senti bem'
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.author_role, 'aluno');
+
+    // Admin vê a conversa e responde como 'admin' (papel legado normalizado).
+    const admin = makeClient();
+    r = await admin('POST', '/auth/register', ACCOUNT);
+    assert.equal(r.status, 200);
+    let thread = (await admin('GET', '/feedback-threads')).data.find((t) => t.id === logId);
+    assert.ok(thread);
+    assert.equal(thread.awaiting_reply, true);
+    assert.equal(thread.student_name, 'Aluno Ajustes');
+    r = await admin('POST', '/feedback', {
+      execution_log_id: logId, author_role: 'admin', message: 'Ótimo trabalho!'
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.author_role, 'admin');
+    thread = (await admin('GET', '/feedback-threads')).data.find((t) => t.id === logId);
+    assert.equal(thread.awaiting_reply, false);
+    assert.equal(thread.feedback[1].author_role, 'admin');
+    r = await admin('POST', '/feedback', {
+      execution_log_id: logId, author_role: 'personal', message: 'Mensagem legada'
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.author_role, 'admin');
+
+    // O aluno vê as respostas no histórico da própria área.
+    r = await aluno('GET', '/student-area');
+    assert.equal(r.status, 200);
+    const log = r.data.executions.find((l) => l.id === logId);
+    assert.ok(log);
+    assert.equal(log.awaiting_reply, false);
+    assert.deepEqual(log.feedback.map((f) => f.author_role), ['aluno', 'admin', 'admin']);
+    assert.equal(r.data.active_workout.edited_by_student, true);
+  });
+});
+
+test('gerador de treino: provedor de IA compatível, validação e fallback local', async () => {
+  const intake = {
+    goal: 'hipertrofia', experience: 'intermediario', split: 'abc',
+    days_per_week: 4, location: 'academia', equipment: [], limitations: null
+  };
+
+  // Sem chave configurada: gerador local, sem tocar na rede.
+  let called = 0;
+  let res = await generateWorkoutPlan(intake, {
+    env: {},
+    fetchImpl: async () => { called += 1; throw new Error('não deveria chamar'); }
+  });
+  assert.equal(res.source, 'local');
+  assert.equal(called, 0);
+  assert.equal(res.fallback_reason, undefined);
+  assert.ok(res.plan.sessions.length >= 3);
+
+  // Com chave: chama /chat/completions e aceita JSON dentro de bloco markdown.
+  const env = {
+    GRIMORIO_AI_API_KEY: 'sk-teste',
+    GRIMORIO_AI_BASE_URL: 'https://ia.exemplo/v1/',
+    GRIMORIO_AI_MODEL: 'modelo-teste'
+  };
+  const aiPlan = {
+    name: 'Plano IA Teste',
+    notes: 'Gerado pela IA',
+    sessions: [
+      {
+        name: 'Treino A · Peito',
+        notes: 'Empurrar',
+        exercises: [
+          { name: 'Supino reto com barra', sets: 4, reps: '8–10', load: null, notes: 'Controlar descida' },
+          { name: 'Supino inclinado com halteres', sets: 3, reps: '10–12' },
+          { name: 'Crucifixo na polia', sets: 3, reps: '12–15' },
+          { name: 'Tríceps na corda', sets: 3, reps: '12' }
+        ]
+      },
+      {
+        name: 'Treino B · Costas',
+        exercises: [
+          { name: 'Puxada frontal na polia', sets: 4, reps: '8–12' },
+          { name: 'Remada curvada com barra', sets: 3, reps: '8–10' },
+          { name: 'Rosca direta com halteres', sets: 3, reps: '10–12' },
+          { name: 'Rosca martelo', sets: 3, reps: '12' }
+        ]
+      }
+    ]
+  };
+  let captured = null;
+  const fetchMock = async (url, options) => {
+    captured = { url, options, body: JSON.parse(options.body) };
+    return {
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: '```json\n' + JSON.stringify(aiPlan) + '\n```' } }]
+      })
+    };
+  };
+  res = await generateWorkoutPlan(intake, { env, fetchImpl: fetchMock });
+  assert.equal(res.source, 'ia');
+  assert.equal(res.model, 'modelo-teste');
+  assert.equal(captured.url, 'https://ia.exemplo/v1/chat/completions');
+  assert.equal(captured.options.headers.Authorization, 'Bearer sk-teste');
+  assert.equal(captured.body.model, 'modelo-teste');
+  assert.match(captured.body.messages[1].content, /biblioteca_permitida/);
+  assert.equal(res.plan.name, 'Plano IA Teste');
+  assert.equal(res.plan.sessions.length, 2);
+  assert.equal(res.plan.sessions[0].exercises[0].library_key, 'supino-reto-barra');
+  assert.equal(res.plan.sessions[0].exercises[0].notes, 'Controlar descida');
+  assert.equal(res.plan.sessions[0].exercises[1].sets, 3);
+
+  // Exercício fora do permitido (barra em casa sem barra) → fallback local.
+  const homeIntake = {
+    goal: 'emagrecimento', experience: 'iniciante', split: 'full_body',
+    days_per_week: 3, location: 'casa', equipment: ['elastico'], limitations: null
+  };
+  const invalidAi = {
+    name: 'IA inválida',
+    sessions: [{
+      name: 'A',
+      exercises: [
+        { name: 'Supino reto com barra', sets: 3, reps: '10' },
+        { name: 'Flexão inclinada (mãos no banco)', sets: 3, reps: '12' }
+      ]
+    }]
+  };
+  res = await generateWorkoutPlan(homeIntake, {
+    env,
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: JSON.stringify(invalidAi) } }] })
+    })
+  });
+  assert.equal(res.source, 'local');
+  assert.match(res.fallback_reason, /não é compatível/);
+  assert.equal(
+    res.plan.sessions.every((s) => s.exercises.every((e) => {
+      const lib = getExerciseByKey(e.library_key);
+      return lib && isExerciseAllowed(lib, homeIntake);
+    })),
+    true
+  );
+
+  // Erro HTTP do provedor → fallback local.
+  res = await generateWorkoutPlan(intake, {
+    env,
+    fetchImpl: async () => ({ ok: false, status: 503, text: async () => 'fora do ar' })
+  });
+  assert.equal(res.source, 'local');
+  assert.match(res.fallback_reason, /503/);
+
+  // Conteúdo sem JSON válido → fallback local.
+  res = await generateWorkoutPlan(intake, {
+    env,
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'não é json' } }] })
+    })
+  });
+  assert.equal(res.source, 'local');
+  assert.match(res.fallback_reason, /JSON inválido/);
+
+  // Validação da resposta da IA.
+  assert.throws(
+    () => normalizeAiPlan({
+      sessions: [{ name: 'A', exercises: [{ name: 'Supino reto com barra', sets: 0, reps: '10' }] }]
+    }, intake),
+    /Séries inválidas/
+  );
+  assert.deepEqual(getAiConfig({}), {
+    apiKey: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', timeoutMs: 20000
+  });
+  assert.equal(getAiConfig({ GRIMORIO_AI_API_KEY: '  k  ', GRIMORIO_AI_TIMEOUT_MS: '1500' }).apiKey, 'k');
+  assert.equal(getAiConfig({ GRIMORIO_AI_TIMEOUT_MS: '0' }).timeoutMs, 20000);
+
+  // Gerador local respeita local, equipamentos, limitações e nível em várias combinações.
+  const combos = [
+    { goal: 'hipertrofia', experience: 'iniciante', split: 'abc', days_per_week: 3, location: 'academia', equipment: [], limitations: null },
+    { goal: 'forca', experience: 'avancado', split: 'upper_lower', days_per_week: 4, location: 'academia', equipment: [], limitations: null },
+    { goal: 'saude', experience: 'iniciante', split: 'full_body', days_per_week: 2, location: 'casa', equipment: ['elastico'], limitations: 'Dor lombar' },
+    { goal: 'condicionamento', experience: 'intermediario', split: 'abcd', days_per_week: 4, location: 'ar_livre', equipment: [], limitations: 'Dor no joelho' }
+  ];
+  for (const combo of combos) {
+    const local = buildLocalPlan(combo);
+    assert.ok(local.sessions.length >= 2);
+    for (const session of local.sessions) {
+      assert.ok(session.exercises.length >= 1);
+      for (const ex of session.exercises) {
+        const lib = getExerciseByKey(ex.library_key);
+        assert.ok(lib);
+        assert.equal(isExerciseAllowed(lib, combo), true);
+        assert.ok(ex.sets >= 1 && ex.sets <= 20);
+      }
+    }
+  }
 });

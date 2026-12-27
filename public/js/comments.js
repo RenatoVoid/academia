@@ -1,8 +1,8 @@
 // ============================================================
 // comments.js — controlador da página /comments
 // ------------------------------------------------------------
-// O personal vê as conversas deixadas pelos alunos ao registrar
-// treinos (threads aluno ⇄ personal) e responde direto no card.
+// O admin vê as conversas deixadas pelos alunos ao registrar
+// treinos (threads aluno ⇄ admin) e responde direto no card.
 //
 //  - agrupa por thread (um execution_log com feedback = um card);
 //  - destaca as que estão "Aguardando resposta" (última mensagem
@@ -140,10 +140,11 @@ function emptyMarkup(icon, title, text, extra = '') {
 }
 
 function renderBubble(fb) {
-  const isPersonal = fb.author_role === 'personal';
-  const who = isPersonal ? 'Você (personal)' : 'Aluno';
+  // Qualquer autor que não seja o aluno é o admin (inclui registros antigos 'personal').
+  const isStaff = fb.author_role !== 'aluno';
+  const who = isStaff ? 'Você (admin)' : 'Aluno';
   return `
-    <div class="feedback-msg feedback-msg--${isPersonal ? 'personal' : 'aluno'}">
+    <div class="feedback-msg feedback-msg--${isStaff ? 'personal' : 'aluno'}">
       <div class="feedback-msg__meta">${who} · ${formatShort(fb.created_at)}</div>
       <p class="feedback-msg__text">${escapeHtml(fb.message)}</p>
     </div>
@@ -314,7 +315,7 @@ async function onReplySubmit(form) {
   try {
     const fb = await addFeedback({
       execution_log_id: thread.id,
-      author_role: 'personal',
+      author_role: 'admin',
       message
     });
 

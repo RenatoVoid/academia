@@ -3,13 +3,13 @@
 // ------------------------------------------------------------
 // - /api: API REST (server/api.js) sobre o store SQLite.
 // - Estáticos: arquivos de /public (css, js, assets, pages).
-// - /: página de entrada com as duas portas (aluno × personal).
-// - /login e /register: acesso do personal (redireciona para
+// - /: página de entrada com as duas portas (aluno × admin).
+// - /login e /register: acesso do admin (redireciona para
 //   /dashboard se a sessão já for válida).
-// - /aluno: login do aluno (usuário + senha definidos pelo personal);
+// - /aluno: login/autocadastro do aluno (o próprio aluno cria a conta);
 //   com sessão de aluno válida, a própria página abre a área dele.
 // - /aluno/:token: área do aluno por link individual (sem login).
-// - Páginas do personal: exigem sessão; sem ela, 302 para /login.
+// - Páginas do admin: exigem sessão; sem ela, 302 para /login.
 // - Fallback: rotas sem extensão servem index.html (que vai para
 //   /dashboard → /login se não houver sessão).
 // - Trava opcional (HTTP Basic) para quando o app for publicado
@@ -23,7 +23,7 @@ const express = require('express');
 const { createApiRouter } = require('./api');
 const { getSession, getSessionToken } = require('./session');
 
-// Rotas amigáveis do personal (todas protegidas por login).
+// Rotas amigáveis do admin (todas protegidas por login).
 const PAGE_ROUTES = {
   '/dashboard': 'dashboard.html',
   '/students': 'students.html',
@@ -124,7 +124,7 @@ function createApp({ store, publicDir = path.join(__dirname, '..', 'public') } =
   // Área do aluno por link individual (token validado na API).
   app.get('/aluno/:token', sendStudentPage);
 
-  /* ---------- Páginas protegidas do personal ---------- */
+  /* ---------- Páginas protegidas do admin ---------- */
 
   const requirePageAuth = (req, res, next) => {
     const { user } = getSession(store, req);

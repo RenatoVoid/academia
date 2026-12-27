@@ -1,7 +1,7 @@
 {
   "name": "grimorio",
   "version": "0.1.0",
-  "description": "SaaS para personal trainers gerenciarem alunos e prescreverem treinos",
+  "description": "Grimório: aluno cria a conta, responde a anamnese e recebe treino gerado por IA (ou gerador local); admin acompanha alunos, registros e comentários",
   "private": true,
   "type": "commonjs",
   "main": "server/server.js",

@@ -246,7 +246,7 @@ async function handleImportFile(file) {
     message:
       'Importar <strong>' + escapeHtml(file.name) + '</strong> substitui todos os dados ' +
       'atuais da sua conta (alunos, treinos, registros e comentários) — os dados de ' +
-      'outros personais neste servidor não mudam. Deseja continuar?',
+      'outras contas de admin neste servidor não mudam. Deseja continuar?',
     confirmLabel: 'Importar backup',
     loadingLabel: 'Importando…',
     danger: false,
@@ -321,11 +321,11 @@ async function refreshAll({ fillForm = true } = {}) {
   refs.countLogs.textContent = String(logs.length);
   refs.countComments.textContent = String(comments);
 
-  // Resumo de quantos alunos já têm login próprio em /aluno.
+  // Resumo de quantos alunos já preencheram a anamnese.
   if (refs.accessChip) {
-    const withAccess = students.filter((s) => s.has_access).length;
-    refs.accessChip.textContent = `${withAccess} de ${plural(students.length, 'aluno', 'alunos')} com login`;
-    refs.accessChip.classList.toggle('settings-chip--ok', withAccess > 0);
+    const withOnboarding = students.filter((s) => s.onboarding_completed).length;
+    refs.accessChip.textContent = `${withOnboarding} de ${plural(students.length, 'aluno', 'alunos')} com anamnese`;
+    refs.accessChip.classList.toggle('settings-chip--ok', withOnboarding > 0);
   }
 }
 

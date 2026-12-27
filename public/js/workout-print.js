@@ -84,7 +84,7 @@ function renderSession(session) {
 
   let body;
   if (!count) {
-    body = '<p class="sheet__empty-session">Nenhum exercício prescrito nesta sessão.</p>';
+    body = '<p class="sheet__empty-session">Nenhum exercício nesta sessão.</p>';
   } else {
     body = `
       <div class="sheet-table-wrap">
@@ -178,11 +178,11 @@ function renderSheet(workout, student, profile) {
 
       <div class="sheet__sign" aria-hidden="true">
         <div class="sheet__sign-line">Assinatura do aluno</div>
-        <div class="sheet__sign-line">Assinatura do personal</div>
+        <div class="sheet__sign-line">Assinatura do responsável</div>
       </div>
 
       <footer class="sheet__foot">
-        <span>Prescrito por <strong>${escapeHtml(profile?.name || 'Personal Trainer')}</strong></span>
+        <span>Montado por <strong>${escapeHtml(profile?.name || 'Admin')}</strong></span>
         <span>Grimório · gerado em ${escapeHtml(formatDate(new Date()))}</span>
       </footer>
     </article>

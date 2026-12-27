@@ -10,8 +10,8 @@
 // Contas novas são criadas pelo cadastro (server/store.js createUser).
 const DEMO_USER = {
   id: 1,
-  email: 'personal@example.com',
-  name: 'Personal Trainer',
+  email: 'admin@example.com',
+  name: 'Admin',
   cref: null,
   created_at: '2024-01-01T00:00:00Z'
 };
@@ -19,31 +19,41 @@ const DEMO_USER = {
 // Perfil exibido no topo do app (nome editável em Configurações).
 const DEFAULT_PROFILE = { name: DEMO_USER.name, email: DEMO_USER.email };
 
+// Anamnese de demonstração dos alunos do seed (mostra o novo fluxo no painel).
+const SEED_STUDENT_INTAKES = [
+  { goal: 'hipertrofia', experience: 'intermediario', split: 'abc', days_per_week: 4, location: 'academia', equipment: [], limitations: null },
+  { goal: 'emagrecimento', experience: 'iniciante', split: 'full_body', days_per_week: 3, location: 'casa', equipment: ['halteres', 'elastico'], limitations: 'Hipertensão leve — evitar exercícios de alta intensidade.' },
+  { goal: 'condicionamento', experience: 'intermediario', split: 'upper_lower', days_per_week: 4, location: 'academia', equipment: [], limitations: null },
+  { goal: 'hipertrofia', experience: 'intermediario', split: 'abcd', days_per_week: 4, location: 'academia', equipment: [], limitations: null },
+  { goal: 'saude', experience: 'iniciante', split: 'full_body', days_per_week: 2, location: 'casa', equipment: ['elastico'], limitations: 'Dor lombar ocasional' },
+  { goal: 'hipertrofia', experience: 'avancado', split: 'abc', days_per_week: 5, location: 'academia', equipment: [], limitations: null },
+  { goal: 'emagrecimento', experience: 'iniciante', split: 'upper_lower', days_per_week: 3, location: 'ar_livre', equipment: [], limitations: null }
+];
 const SEED_STUDENTS = [
   { name: 'Ana Beatriz Souza', email: 'ana.souza@example.com', phone: '(11) 98765-1001',
     birth_date: '1992-03-15', goal: 'Hipertrofia', notes: 'Prefere treinar pela manhã.',
-    status: 'ativo', last_workout_days_ago: 1 },
+    status: 'ativo', last_workout_days_ago: 1, onboarding: SEED_STUDENT_INTAKES[0] },
   { name: 'Bruno Carvalho', email: 'bruno.carvalho@example.com', phone: '(11) 98765-1002',
     birth_date: '1988-07-22', goal: 'Emagrecimento',
     notes: 'Hipertensão leve — evitar exercícios de alta intensidade.',
-    status: 'ativo', last_workout_days_ago: 3 },
+    status: 'ativo', last_workout_days_ago: 3, onboarding: SEED_STUDENT_INTAKES[1] },
   { name: 'Carla Menezes', email: 'carla.menezes@example.com', phone: '(21) 98765-1003',
-    birth_date: '1995-11-02', goal: 'Resistência muscular', notes: null,
-    status: 'ativo', last_workout_days_ago: 0 },
+    birth_date: '1995-11-02', goal: 'Condicionamento físico', notes: null,
+    status: 'ativo', last_workout_days_ago: 0, onboarding: SEED_STUDENT_INTAKES[2] },
   { name: 'Diego Farias', email: 'diego.farias@example.com', phone: '(31) 98765-1004',
     birth_date: '1990-01-30', goal: 'Hipertrofia',
     notes: 'Faltou a última semana por viagem.',
-    status: 'ativo', last_workout_days_ago: 8 },
+    status: 'ativo', last_workout_days_ago: 8, onboarding: SEED_STUDENT_INTAKES[3] },
   { name: 'Elisa Prado', email: 'elisa.prado@example.com', phone: '(41) 98765-1005',
-    birth_date: '1985-05-19', goal: 'Saúde e postura', notes: null,
-    status: 'ativo', last_workout_days_ago: 15 },
+    birth_date: '1985-05-19', goal: 'Saúde e bem-estar', notes: null,
+    status: 'ativo', last_workout_days_ago: 15, onboarding: SEED_STUDENT_INTAKES[4] },
   { name: 'Felipe Andrade', email: 'felipe.andrade@example.com', phone: '(51) 98765-1006',
     birth_date: '1998-09-10', goal: 'Hipertrofia',
     notes: 'Cancelou plano em janeiro.',
-    status: 'inativo', last_workout_days_ago: 45 },
+    status: 'inativo', last_workout_days_ago: 45, onboarding: SEED_STUDENT_INTAKES[5] },
   { name: 'Gabriela Rios', email: 'gabriela.rios@example.com', phone: '(61) 98765-1007',
     birth_date: '1993-12-08', goal: 'Emagrecimento', notes: null,
-    status: 'inativo', last_workout_days_ago: 120 }
+    status: 'inativo', last_workout_days_ago: 120, onboarding: SEED_STUDENT_INTAKES[6] }
 ];
 
 // student_id referencia o id gerado acima (1 Ana, 2 Bruno, 3 Carla).
@@ -203,7 +213,7 @@ const SEED_EXECUTIONS = [
     ],
     feedback: [
       { role: 'aluno', message: 'Consegui subir 2 kg no supino reto hoje! O resto foi tranquilo.', created_at: '2026-12-17T07:55:00' },
-      { role: 'personal', message: 'Excelente, Ana! Mantém essa carga na próxima e me conta se a execução continuar limpa.', created_at: '2026-12-17T09:10:00' }
+      { role: 'admin', message: 'Excelente, Ana! Mantém essa carga na próxima e me conta se a execução continuar limpa.', created_at: '2026-12-17T09:10:00' }
     ]
   },
   {
@@ -233,7 +243,7 @@ const SEED_EXECUTIONS = [
     ],
     feedback: [
       { role: 'aluno', message: 'O leg press foi bem pesado, subi de 80 para 90 kg.', created_at: '2026-12-16T19:25:00' },
-      { role: 'personal', message: 'Boa evolução, Carla! Na próxima mantenha 90 kg e foca na amplitude.', created_at: '2026-12-16T20:05:00' }
+      { role: 'admin', message: 'Boa evolução, Carla! Na próxima mantenha 90 kg e foca na amplitude.', created_at: '2026-12-16T20:05:00' }
     ]
   },
   {

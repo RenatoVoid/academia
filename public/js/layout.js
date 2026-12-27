@@ -1,4 +1,4 @@
-// Renderiza navbar + sidebar em qualquer página do personal trainer.
+// Renderiza navbar + sidebar em qualquer página do admin.
 // Cada página define <body data-page="..."> e inclui este módulo.
 // A área pública do aluno (data-page="student-view") NÃO usa este shell.
 
@@ -84,7 +84,7 @@ function buildSidebarNav(activeId) {
   return `<nav class="sidebar__nav" aria-label="Navegação principal">${items}</nav>
     <div class="sidebar__foot" aria-hidden="true">
       <span class="sidebar__foot-dot"></span>
-      <span class="sidebar__foot-text">Grimório · área do personal</span>
+      <span class="sidebar__foot-text">Grimório · área do admin</span>
       <span class="sidebar__foot-ver">v0.1</span>
     </div>`;
 }

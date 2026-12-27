@@ -20,7 +20,7 @@
       <div class="content__header">
         <div>
           <h1 class="content__title">Configurações</h1>
-          <p class="content__subtitle">Sua conta, o acesso dos alunos e os dados do servidor</p>
+          <p class="content__subtitle">Sua conta de admin, o fluxo do aluno e os dados do servidor</p>
         </div>
       </div>
 
@@ -36,15 +36,15 @@
           <header class="settings-section__head">
             <div>
               <h2 class="settings-section__title" id="account-title">Sua conta</h2>
-              <p class="settings-section__sub">Nome exibido no app e e-mail usado para entrar como personal.</p>
+              <p class="settings-section__sub">Nome exibido no app e e-mail usado para entrar como admin.</p>
             </div>
             <span class="settings-state" id="profile-dirty-state" aria-live="polite">Tudo salvo</span>
           </header>
 
           <div class="settings-account">
-            <span class="settings-account__avatar" id="profile-avatar" aria-hidden="true">PT</span>
+            <span class="settings-account__avatar" id="profile-avatar" aria-hidden="true">AD</span>
             <div class="settings-account__info">
-              <p class="settings-account__name" id="profile-display-name">Personal Trainer</p>
+              <p class="settings-account__name" id="profile-display-name">Admin</p>
               <p class="settings-account__email" id="profile-email-display">sem e-mail cadastrado</p>
             </div>
           </div>
@@ -63,7 +63,7 @@
             <div class="field">
               <label class="field__label" for="profile-email">E-mail de acesso</label>
               <input class="input" id="profile-email" type="email" disabled>
-              <p class="field__hint">É o e-mail que você usa para entrar como personal; não muda por aqui.</p>
+              <p class="field__hint">É o e-mail que você usa para entrar como admin; não muda por aqui.</p>
             </div>
             <div class="settings-actions">
               <button class="btn btn--primary" type="submit" id="profile-save">Salvar alterações</button>
@@ -72,34 +72,48 @@
           </form>
         </section>
 
-        <!-- Acesso dos alunos: login próprio criado pelo personal -->
+        <!-- Fluxo do aluno: autocadastro + anamnese + treino gerado -->
         <section class="card settings-section" aria-labelledby="students-access-title">
           <header class="settings-section__head">
             <div>
-              <h2 class="settings-section__title" id="students-access-title">Acesso dos alunos</h2>
-              <p class="settings-section__sub">Como seus alunos entram na área de treino.</p>
+              <h2 class="settings-section__title" id="students-access-title">Como o aluno entra</h2>
+              <p class="settings-section__sub">O aluno cria a própria conta, responde a anamnese e recebe o treino.</p>
             </div>
-            <span class="settings-chip" id="students-access-chip">— com acesso</span>
+            <span class="settings-chip" id="students-access-chip">— com anamnese</span>
           </header>
 
           <ol class="settings-flow">
             <li class="settings-flow__item">
               <span class="settings-flow__step" aria-hidden="true">1</span>
               <div>
-                <p class="settings-flow__title">Crie o usuário e a senha do aluno</p>
+                <p class="settings-flow__title">O aluno cria a conta em <span class="text-mono">/aluno</span></p>
                 <p class="settings-flow__text">
-                  Em <strong>Alunos → Editar aluno</strong>, preencha “Acesso do aluno”.
-                  Você escolhe o usuário e a senha (ou gera uma com um clique) e passa para ele.
+                  Ele escolhe usuário e senha e entra na hora. Se preferir, você também
+                  pode enviar um <strong>link individual</strong> (em Alunos → Editar aluno)
+                  que dispensa login.
                 </p>
               </div>
             </li>
             <li class="settings-flow__item">
               <span class="settings-flow__step" aria-hidden="true">2</span>
               <div>
-                <p class="settings-flow__title">O aluno entra em <span class="text-mono">/aluno</span></p>
+                <p class="settings-flow__title">Anamnese e treino automático</p>
                 <p class="settings-flow__text">
-                  Funciona no celular e no computador. Se preferir, dá para enviar um
-                  link individual que dispensa login — também fica em Editar aluno.
+                  Objetivo, nível, linha de treino (ABC, upper/lower, full body…), dias,
+                  local e equipamentos. O Grimório gera o treino com IA (quando a chave
+                  <span class="text-mono">GRIMORIO_AI_API_KEY</span> está configurada no
+                  servidor) ou com o gerador local. O aluno pode ajustar os exercícios
+                  e refazer a anamnese quando quiser.
+                </p>
+              </div>
+            </li>
+            <li class="settings-flow__item">
+              <span class="settings-flow__step" aria-hidden="true">3</span>
+              <div>
+                <p class="settings-flow__title">Você acompanha e pode gerar o treino de novo</p>
+                <p class="settings-flow__text">
+                  Em <strong>Alunos</strong> aparecem a anamnese, o login e o status do treino.
+                  Em <strong>Comentários</strong> você responde os registros dos alunos.
                 </p>
               </div>
             </li>
@@ -163,9 +177,10 @@
           </div>
 
           <p class="settings-note">
-            O backup guarda alunos, treinos, registros e comentários. Importar substitui
-            os dados da sua conta (outros personais não mudam). Por segurança, usuários
-            e senhas dos alunos não vão no arquivo — defina o acesso de novo depois de importar.
+            O backup guarda alunos (inclusive a anamnese), treinos, registros e comentários.
+            Importar substitui os dados da sua conta (outras contas de admin não mudam).
+            Por segurança, login e senha dos alunos não vão no arquivo — o link individual
+            continua valendo e o aluno pode criar a conta de novo em <span class="text-mono">/aluno</span>.
           </p>
         </section>
 

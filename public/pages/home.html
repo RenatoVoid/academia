@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Grimório — treino acompanhado de perto</title>
-  <meta name="description" content="Grimório: o personal trainer monta o treino e acompanha cada aluno de perto. Alunos entram com usuário e senha; personais, com e-mail e senha.">
+  <title>Grimório — seu treino montado para você</title>
+  <meta name="description" content="Grimório: o aluno cria a conta, responde a anamnese e recebe um treino gerado por IA (ou pelo gerador local) para registrar e ajustar. Admin acompanha alunos, registros e comentários.">
   <meta name="theme-color" content="#0A0A0D">
   <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,12 +21,12 @@
         <span class="home-hero__name">Grimório</span>
       </a>
       <p class="home-hero__tagline">
-        Seu treino nas mãos de quem acompanha de perto. Escolha como você entra.
+        Seu treino montado para você, do jeito que a sua rotina permite. Escolha como você entra.
       </p>
     </header>
 
     <nav class="home-doors" aria-label="Escolha seu tipo de acesso">
-      <!-- Porta do aluno: login (usuário + senha) criados pelo personal -->
+      <!-- Porta do aluno: autocadastro + anamnese + treino gerado -->
       <a class="home-door home-door--student" href="/aluno">
         <span class="home-door__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -36,30 +36,28 @@
         <span class="home-door__eyebrow">Aluno</span>
         <span class="home-door__title">Sou aluno</span>
         <span class="home-door__text">
-          Veja o treino que seu personal montou, marque as séries feitas e converse com ele.
+          Crie sua conta, responda a anamnese e receba um treino feito para você. Marque as séries e ajuste os exercícios quando quiser.
         </span>
         <span class="home-door__cta">
-          Entrar na minha área
+          Entrar ou criar conta
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>
           </svg>
         </span>
       </a>
 
-      <!-- Porta do personal/professor: login existente por e-mail e senha -->
+      <!-- Porta do admin: login por e-mail e senha -->
       <a class="home-door home-door--trainer" href="/login">
         <span class="home-door__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            <path d="M12 3l7 4v5c0 4.4-2.9 8.3-7 9.5-4.1-1.2-7-5.1-7-9.5V7l7-4z"/>
+            <path d="M9.5 12l1.8 1.8 3.4-3.6"/>
           </svg>
         </span>
-        <span class="home-door__eyebrow">Personal / Professor</span>
-        <span class="home-door__title">Sou personal</span>
+        <span class="home-door__eyebrow">Admin</span>
+        <span class="home-door__title">Sou admin</span>
         <span class="home-door__text">
-          Monte treinos, crie o acesso dos seus alunos e acompanhe os registros e comentários.
+          Acompanhe alunos, registros e comentários, veja a anamnese e ajuste ou gere novamente os treinos quando precisar.
         </span>
         <span class="home-door__cta">
           Entrar no painel
@@ -71,7 +69,7 @@
     </nav>
 
     <p class="home-foot">
-      Recebeu um link individual do seu personal? <a href="/aluno">Abra a página do aluno</a> e use o link enviado.
+      Recebeu um link individual do admin? <a href="/aluno">Abra a página do aluno</a> com o link enviado.
     </p>
   </main>
 </body>

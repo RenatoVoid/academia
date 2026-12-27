@@ -2,13 +2,14 @@
 // api.js — Rotas REST da API do Grimório
 // ------------------------------------------------------------
 // Públicas:
-//  - /api/auth/status|register|login|logout|me        (personal)
-//  - /api/student-auth/login|logout|me                 (aluno)
-//  - /api/student-area/:token (e /executions, /feedback) (link do aluno)
-//  - /api/student-area (e /executions, /feedback) com cookie de aluno
-// Todo o resto exige sessão do personal (cookie httpOnly); cada
-// requisição autenticada usa o escopo do próprio dono (req.scope),
-// então um personal nunca enxerga/altera dados de outro.
+//  - /api/auth/status|register|login|logout|me          (admin)
+//  - /api/student-auth/register|login|logout|me         (aluno — autocadastro)
+//  - /api/student-area/:token ...                       (link individual)
+//  - /api/student-area ...                              (sessão do aluno)
+//    → anamnese, geração do treino (IA/fallback), registro,
+//      comentários e ajustes de exercícios.
+// Todo o resto exige sessão do admin (cookie httpOnly); cada
+// requisição autenticada usa o escopo do próprio dono (req.scope).
 //
 // Erros de regra viram { error: "mensagem" } com 400/401/404/409
 // e 429 (muitas tentativas de login); falhas inesperadas → 500.
@@ -23,20 +24,59 @@ const {
   setStudentSessionCookie,
   clearStudentSessionCookie
 } = require('./session');
+const { StoreError } = require('./store');
+const { generateWorkoutPlan, getAiConfig } = require('./workout-generator');
+const { listAllowedExercises } = require('./exercise-library');
+const {
+  PATTERN_LABELS,
+  MUSCLE_LABELS,
+  EQUIPMENT_LABELS
+} = require('./options');
 
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 10;
+const LINK_INVALID_MESSAGE = 'Link inválido ou expirado. Peça um novo link ao suporte.';
+const INACTIVE_MESSAGE = 'A área do aluno está indisponível (aluno inativo).';
+
+// Express 4 não captura rejeições de handlers async sozinho.
+const asyncRoute = (fn) => (req, res, next) => {
+  Promise.resolve()
+    .then(() => fn(req, res, next))
+    .catch(next);
+};
+
+const labelAlternative = (alt) => ({
+  ...alt,
+  pattern_label: PATTERN_LABELS[alt.pattern] || alt.pattern || null,
+  muscle_label: MUSCLE_LABELS[alt.muscle_group] || alt.muscle_group || null,
+  equipment_label: EQUIPMENT_LABELS[alt.equipment] || alt.equipment || null
+});
+
+function exerciseOptionsFor(student) {
+  return listAllowedExercises(student.onboarding || {}).map((ex) => ({
+    key: ex.key,
+    name: ex.name,
+    pattern: ex.pattern,
+    muscle_group: ex.muscle_group,
+    equipment: ex.equipment,
+    level: ex.level,
+    pattern_label: PATTERN_LABELS[ex.pattern] || ex.pattern,
+    muscle_label: MUSCLE_LABELS[ex.muscle_group] || ex.muscle_group,
+    equipment_label: EQUIPMENT_LABELS[ex.equipment] || ex.equipment,
+    notes: ex.notes || null
+  }));
+}
 
 function createApiRouter(store) {
   const router = express.Router();
 
   const body = (req) => (req.body && typeof req.body === 'object' ? req.body : {});
 
-  /* ---------- Autenticação (públicas) ---------- */
+  /* ---------- Autenticação do admin (públicas) ---------- */
 
-  // Limite simples de tentativas de login por IP + e-mail (em memória).
+  // Limite simples de tentativas de login por IP + e-mail/login (em memória).
   const loginAttempts = new Map();
-  const attemptKey = (req, email) => `${req.ip}|${String(email || '').trim().toLowerCase()}`;
+  const attemptKey = (req, key) => `${req.ip}|${String(key || '').trim().toLowerCase()}`;
 
   function registerLoginFailure(key) {
     const current = Date.now();
@@ -107,16 +147,24 @@ function createApiRouter(store) {
     res.json(token ? store.getUserBySession(token) : null);
   });
 
-  /* ---------- Login do aluno (credenciais criadas pelo personal) ---------- */
+  /* ---------- Conta do aluno (autocadastro + login, cookie próprio) ---------- */
 
   router.get('/student-auth/me', (req, res) => {
     const token = getStudentSessionToken(req);
     res.json(token ? store.getStudentBySession(token) : null);
   });
 
+  // Autocadastro: o aluno cria a própria conta (nome, login, senha) e já entra.
+  router.post('/student-auth/register', (req, res) => {
+    const student = store.registerStudent(body(req));
+    const session = store.createStudentSession(student.id);
+    setStudentSessionCookie(res, req, session.token, session.maxAgeMs);
+    res.json(student);
+  });
+
   router.post('/student-auth/login', (req, res) => {
     const { login, password } = body(req);
-    // Mesmo limite do login do personal, em chave própria (não mistura).
+    // Mesmo limite do login do admin, em chave própria (não mistura).
     const key = attemptKey(req, `aluno:${login}`);
     if (isLoginBlocked(key)) {
       return res.status(429).json({
@@ -145,7 +193,57 @@ function createApiRouter(store) {
     res.json(true);
   });
 
-  /* ---------- Área do aluno com sessão (login próprio) ---------- */
+  /* ---------- Helpers da área do aluno (sessão ou link individual) ---------- */
+
+  function studentContext(req, linkToken) {
+    if (linkToken !== undefined) {
+      const ctx = store.resolveStudentByLink(linkToken);
+      if (!ctx) throw new StoreError(LINK_INVALID_MESSAGE, 404);
+      return ctx;
+    }
+    const ctx = store.resolveStudentBySession(getStudentSessionToken(req));
+    if (!ctx) throw new StoreError('Entre para continuar.', 401);
+    return ctx;
+  }
+
+  function activeStudentOf(ctx) {
+    const scope = store.forOwner(ctx.ownerId);
+    const student = scope.getStudent(ctx.id);
+    if (!student) throw new StoreError('Aluno não encontrado.', 404);
+    if (student.status !== 'ativo') throw new StoreError(INACTIVE_MESSAGE, 400);
+    return { scope, student };
+  }
+
+  async function generateSafely(intake) {
+    try {
+      return await generateWorkoutPlan(intake);
+    } catch (err) {
+      console.error('[Grimório] Falha ao gerar treino:', err);
+      throw new StoreError('Não foi possível gerar o treino agora. Tente novamente.', 500);
+    }
+  }
+
+  // Salva a anamnese, gera o treino (IA ou local) e ativa o novo plano.
+  async function applyOnboarding(ctx, data) {
+    const scope = store.forOwner(ctx.ownerId);
+    const { intake } = scope.saveStudentOnboarding(ctx.id, data);
+    const result = await generateSafely(intake);
+    scope.applyGeneratedWorkout(ctx.id, result.plan, { source: result.source });
+    return { generated_with: result.source };
+  }
+
+  // Refaz o treino usando a última anamnese salva.
+  async function regenerate(ctx) {
+    const { scope, student } = activeStudentOf(ctx);
+    if (!student.onboarding) {
+      throw new StoreError('Preencha sua anamnese antes de gerar o treino.', 400);
+    }
+    const result = await generateSafely(student.onboarding);
+    scope.applyGeneratedWorkout(ctx.id, result.plan, { source: result.source });
+    return { generated_with: result.source };
+  }
+
+  /* ---------- Área do aluno com sessão (rotas específicas primeiro) ---------- */
 
   router.get('/student-area', (req, res) => {
     const token = getStudentSessionToken(req);
@@ -160,6 +258,55 @@ function createApiRouter(store) {
     res.json(store.addFeedbackBySession(getStudentSessionToken(req), body(req)))
   );
 
+  router.post('/student-area/onboarding', asyncRoute(async (req, res) => {
+    const ctx = studentContext(req);
+    const meta = await applyOnboarding(ctx, body(req));
+    res.json({ ...store.getStudentAreaBySession(getStudentSessionToken(req)), ...meta });
+  }));
+
+  router.post('/student-area/regenerate', asyncRoute(async (req, res) => {
+    const ctx = studentContext(req);
+    const meta = await regenerate(ctx);
+    res.json({ ...store.getStudentAreaBySession(getStudentSessionToken(req)), ...meta });
+  }));
+
+  router.get('/student-area/exercise-options', (req, res) => {
+    const ctx = studentContext(req);
+    const { student } = activeStudentOf(ctx);
+    res.json({ exercises: exerciseOptionsFor(student) });
+  });
+
+  router.get('/student-area/exercises/:id/alternatives', (req, res) => {
+    const ctx = studentContext(req);
+    const { scope } = activeStudentOf(ctx);
+    const result = scope.getExerciseAlternatives(ctx.id, Number(req.params.id));
+    res.json({ exercise: result.exercise, alternatives: result.alternatives.map(labelAlternative) });
+  });
+
+  router.put('/student-area/exercises/:id', (req, res) => {
+    const ctx = studentContext(req);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.updateStudentExercise(ctx.id, Number(req.params.id), body(req)));
+  });
+
+  router.delete('/student-area/exercises/:id', (req, res) => {
+    const ctx = studentContext(req);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.deleteStudentExercise(ctx.id, Number(req.params.id)));
+  });
+
+  router.post('/student-area/exercises/:id/replace', (req, res) => {
+    const ctx = studentContext(req);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.replaceStudentExercise(ctx.id, Number(req.params.id), body(req).library_key));
+  });
+
+  router.post('/student-area/sessions/:id/exercises', (req, res) => {
+    const ctx = studentContext(req);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.addStudentExercise(ctx.id, Number(req.params.id), body(req)));
+  });
+
   /* ---------- Área do aluno por link individual (token na URL) ---------- */
 
   router.get('/student-area/:token', (req, res) =>
@@ -172,7 +319,56 @@ function createApiRouter(store) {
     res.json(store.addFeedbackByToken(req.params.token, body(req)))
   );
 
-  /* ---------- Middleware de sessão para o restante da API ---------- */
+  router.post('/student-area/:token/onboarding', asyncRoute(async (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const meta = await applyOnboarding(ctx, body(req));
+    res.json({ ...store.getStudentArea(req.params.token), ...meta });
+  }));
+
+  router.post('/student-area/:token/regenerate', asyncRoute(async (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const meta = await regenerate(ctx);
+    res.json({ ...store.getStudentArea(req.params.token), ...meta });
+  }));
+
+  router.get('/student-area/:token/exercise-options', (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const { student } = activeStudentOf(ctx);
+    res.json({ exercises: exerciseOptionsFor(student) });
+  });
+
+  router.get('/student-area/:token/exercises/:id/alternatives', (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const { scope } = activeStudentOf(ctx);
+    const result = scope.getExerciseAlternatives(ctx.id, Number(req.params.id));
+    res.json({ exercise: result.exercise, alternatives: result.alternatives.map(labelAlternative) });
+  });
+
+  router.put('/student-area/:token/exercises/:id', (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.updateStudentExercise(ctx.id, Number(req.params.id), body(req)));
+  });
+
+  router.delete('/student-area/:token/exercises/:id', (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.deleteStudentExercise(ctx.id, Number(req.params.id)));
+  });
+
+  router.post('/student-area/:token/exercises/:id/replace', (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.replaceStudentExercise(ctx.id, Number(req.params.id), body(req).library_key));
+  });
+
+  router.post('/student-area/:token/sessions/:id/exercises', (req, res) => {
+    const ctx = studentContext(req, req.params.token);
+    const { scope } = activeStudentOf(ctx);
+    res.json(scope.addStudentExercise(ctx.id, Number(req.params.id), body(req)));
+  });
+
+  /* ---------- Middleware de sessão para o restante da API (admin) ---------- */
 
   router.use((req, res, next) => {
     const token = getSessionToken(req);
@@ -185,7 +381,7 @@ function createApiRouter(store) {
     next();
   });
 
-  /* ---------- Alunos ---------- */
+  /* ---------- Alunos (admin) ---------- */
 
   router.get('/students', (req, res) => res.json(req.scope.getStudents()));
   router.post('/students', (req, res) => res.json(req.scope.createStudent(body(req))));
@@ -207,13 +403,36 @@ function createApiRouter(store) {
   router.post('/students/:id/rotate-token', (req, res) =>
     res.json(req.scope.rotateStudentToken(Number(req.params.id)))
   );
-  // Login/senha do aluno (definidos pelo próprio personal).
+
+  // Admin pode redefinir/remover o login de um aluno (suporte), mantendo o
+  // autocadastro como caminho normal. Senha nova revoga as sessões do aluno.
   router.put('/students/:id/access', (req, res) =>
     res.json(req.scope.setStudentAccess(Number(req.params.id), body(req)))
   );
   router.delete('/students/:id/access', (req, res) =>
     res.json(req.scope.removeStudentAccess(Number(req.params.id)))
   );
+
+  // Gera um novo treino para o aluno a partir da anamnese salva (IA ou local).
+  router.post('/students/:id/generate-workout', asyncRoute(async (req, res) => {
+    const student = req.scope.getStudent(Number(req.params.id));
+    if (!student) throw new StoreError('Aluno não encontrado.', 404);
+    if (!student.onboarding) throw new StoreError('Aluno ainda não preencheu a anamnese.', 400);
+    const result = await generateWorkoutPlan(student.onboarding);
+    const workout = req.scope.applyGeneratedWorkout(student.id, result.plan, { source: result.source });
+    res.json({ workout, generated_with: result.source });
+  }));
+
+  /* ---------- IA (status para o admin) ---------- */
+
+  router.get('/ai/status', (req, res) => {
+    const config = getAiConfig();
+    res.json({
+      configured: Boolean(config.apiKey),
+      model: config.model,
+      provider: 'openai-compatible'
+    });
+  });
 
   /* ---------- Dashboard ---------- */
 
@@ -308,7 +527,7 @@ function createApiRouter(store) {
       console.error('[Grimório] Erro na API:', err);
     }
     res.status(status).json({
-      error: status >= 500 ? 'Erro interno do servidor.' : err.message
+      error: status >= 500 ? (err && err.expose ? err.message : 'Erro interno do servidor.') : err.message
     });
   });
 

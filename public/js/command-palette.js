@@ -7,7 +7,7 @@
 //  - alunos (abre o modal de edição via /students?aluno=ID);
 //  - treinos (abre o editor via /workouts/ID).
 // Busca sem diferenciar acentos/maiúsculas; teclado: ↑ ↓ Enter Esc.
-// Carregada pelo layout.js em todas as páginas do personal.
+// Carregada pelo layout.js em todas as páginas do admin.
 // ============================================================
 
 import { getStudents, getWorkouts } from './api.js';

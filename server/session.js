@@ -7,7 +7,7 @@
 
 const SESSION_COOKIE = 'grimorio_session';
 
-// O aluno tem cookie próprio: assim personal e aluno podem estar logados no
+// O aluno tem cookie próprio: assim admin e aluno podem estar logados no
 // mesmo navegador sem uma sessão sobrescrever ou herdar o escopo da outra.
 const STUDENT_SESSION_COOKIE = 'grimorio_aluno_session';
 

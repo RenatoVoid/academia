@@ -1588,6 +1588,7 @@ body.modal-open {
   background-color: var(--elevated);
   border-top-left-radius: 2px;
 }
+/* Bolha de quem responde pelo admin (classe histórica `--personal`). */
 .feedback-msg--personal {
   align-self: flex-end;
   background-color: rgba(16, 217, 126, 0.08);
@@ -1619,7 +1620,7 @@ body.modal-open {
 }
 .thread-error:empty { display: none; }
 
-/* ---------- Página de comentários do personal (/comments) ---------- */
+/* ---------- Página de comentários do admin (/comments) ---------- */
 .thread-list {
   display: flex;
   flex-direction: column;
@@ -3378,7 +3379,7 @@ body.palette-open { overflow: hidden; }
 }
 
 /* ============================================================
-   PÁGINA DE ENTRADA (/) — duas portas: aluno × personal
+   PÁGINA DE ENTRADA (/) — duas portas: aluno × admin
    ============================================================ */
 .home-page {
   min-height: 100vh;
@@ -3725,6 +3726,32 @@ body.palette-open { overflow: hidden; }
 .student-login-cell { margin-top: 2px; }
 .student-access-cell { white-space: nowrap; }
 
+/* Resumo da anamnese no modal de edição (admin) */
+.student-onboarding__summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  background: var(--surface-2, var(--elevated));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.student-onboarding__summary dt {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.student-onboarding__summary dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.student-onboarding__wide { grid-column: 1 / -1; }
+@media (max-width: 480px) {
+  .student-onboarding__summary { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 640px) {
   .student-access__actions .btn { flex: 1 1 100%; min-height: 44px; }
   .student-access__pass .btn { min-height: 44px; }
@@ -3750,10 +3777,332 @@ body.palette-open { overflow: hidden; }
   border-top: 1px solid var(--border);
 }
 
-/* Link "Sou aluno" no rodapé do login do personal */
+/* Link "Sou aluno" no rodapé do login do admin */
 .auth-foot a {
   color: var(--text-secondary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .auth-foot a:hover { color: var(--text-primary); }
+
+/* ============================================================
+   PIVOT — Anamnese, treino gerado por IA/local e ajustes do aluno
+   ============================================================ */
+
+/* Selos de origem do treino */
+.student-workout__badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.badge--ia {
+  gap: 4px;
+  background-color: rgba(16, 217, 126, 0.14);
+  color: var(--accent);
+}
+.badge--ia svg { width: 12px; height: 12px; }
+.badge--local {
+  background-color: rgba(139, 92, 246, 0.14);
+  color: var(--info);
+}
+.badge--edited {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: var(--warning);
+}
+
+/* Ações do herói (refazer anamnese / gerar novo treino) */
+.student-hero__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Abas Entrar / Criar conta */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: var(--space-4);
+  padding: 4px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.auth-tab {
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background-color: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+.auth-tab:hover { color: var(--text-primary); }
+.auth-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.auth-tab.is-active {
+  color: var(--text-primary);
+  background-color: var(--elevated);
+}
+
+/* Anamnese */
+.onboarding {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.onboarding__card { padding: var(--space-6); }
+.onboarding__head { margin-bottom: var(--space-5); }
+.onboarding__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+.onboarding__subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.onboarding-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.onboarding__group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.onboarding__group--inline { flex: 1; }
+.onboarding__legend {
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.onboarding__row {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+}
+.onboarding__row .field { gap: var(--space-2); }
+.onboarding__group--equipment.is-disabled {
+  opacity: 0.55;
+}
+.onboarding__group--equipment .field__hint {
+  margin: calc(var(--space-2) * -1) 0 var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.onboarding__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.onboarding__footer .btn svg { width: 14px; height: 14px; }
+.onboarding__hint {
+  margin: calc(var(--space-3) * -1) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: right;
+  color: var(--text-muted);
+}
+
+/* Cartões de escolha (rádio/checkbox) */
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-2);
+}
+.choice-grid--split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choice-grid--checks { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.choice-card {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+.choice-card input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.choice-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  padding: var(--space-3);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+.choice-card:hover .choice-card__body {
+  border-color: var(--border-strong);
+  background-color: var(--elevated);
+}
+.choice-card input:focus-visible + .choice-card__body {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.choice-card input:checked + .choice-card__body {
+  background-color: rgba(196, 30, 58, 0.12);
+  border-color: var(--primary);
+}
+.choice-card input:disabled + .choice-card__body {
+  cursor: not-allowed;
+}
+.choice-card__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+.choice-card__hint {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* Ajustes de exercício dentro do treino */
+.student-exercise__actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: auto;
+}
+.student-exercise__actions .btn {
+  padding: 4px 8px;
+  color: var(--text-secondary);
+}
+.student-exercise__actions .btn:hover { color: var(--text-primary); }
+
+.student-adjust {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  background-color: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.student-adjust__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.student-adjust__notes,
+.student-adjust__exercise { grid-column: 1 / -1; }
+.student-adjust__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.student-adjust__error {
+  flex: 1 1 180px;
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--error);
+}
+.student-adjust__error:empty { display: none; }
+.student-adjust__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.student-adjust__question {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+.student-add-exercise {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+.student-add-exercise .btn svg { width: 13px; height: 13px; }
+
+/* Lista de alternativas para troca */
+.alt-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.alt-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.alt-item__info { min-width: 0; }
+.alt-item__name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.alt-item__meta {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.alt-item__notes {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.alt-item .btn { flex: none; }
+
+@media (max-width: 720px) {
+  .onboarding__card { padding: var(--space-5) var(--space-4); }
+  .onboarding__row { grid-template-columns: 1fr; gap: var(--space-4); }
+}
+@media (max-width: 640px) {
+  .choice-grid--split { grid-template-columns: 1fr; }
+  .student-adjust__grid { grid-template-columns: 1fr 1fr; }
+  .student-adjust__notes,
+  .student-adjust__exercise { grid-column: 1 / -1; }
+  .student-hero__actions { width: 100%; }
+  .student-hero__actions .btn { flex: 1 1 auto; }
+  .onboarding__footer { flex-direction: column-reverse; align-items: stretch; }
+  .onboarding__footer .btn { width: 100%; }
+  .onboarding__hint { text-align: left; }
+  .alt-item { flex-direction: column; align-items: stretch; }
+  .alt-item .btn { width: 100%; }
+}
+@media (max-width: 420px) {
+  .student-adjust__grid { grid-template-columns: 1fr; }
+}

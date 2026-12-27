@@ -16,10 +16,10 @@
   <link rel="stylesheet" href="/css/layout.css">
 </head>
 <body data-page="student-view">
-  <!-- Área do aluno: sem o shell do personal (sem sidebar). Aceita dois
-       acessos: login do aluno em /aluno (usuário + senha criados pelo
-       personal) ou link individual /aluno/:token. Quem decide é o
-       student-view.js; o servidor valida o cookie ou o token. -->
+  <!-- Área do aluno: sem o shell do admin (sem sidebar). Aceita dois
+       acessos: conta própria em /aluno (autocadastro com login + senha)
+       ou link individual /aluno/:token. Quem decide é o student-view.js;
+       o servidor valida o cookie ou o token. -->
   <header class="navbar">
     <div class="navbar__brand">
       <a href="/" class="navbar__logo" aria-label="Grimório">
@@ -37,7 +37,7 @@
     <div class="content__header" id="student-header">
       <div>
         <h1 class="content__title">Seu treino</h1>
-        <p class="content__subtitle">Marque as séries feitas, informe a carga usada e converse com seu personal</p>
+        <p class="content__subtitle">Monte seu treino com a anamnese, marque as séries feitas e ajuste os exercícios quando quiser</p>
       </div>
     </div>
 
@@ -48,8 +48,8 @@
 
     <div class="empty-state hidden" id="error-state"></div>
 
-    <!-- Conteúdo montado por student-view.js: login do aluno, saudação,
-         treino ativo (sessões/exercícios), registro e histórico. -->
+    <!-- Conteúdo montado por student-view.js: entrar/criar conta, anamnese,
+         saudação, treino ativo (sessões/exercícios/ajustes), registro e histórico. -->
     <div class="hidden" id="student-root"></div>
 
     <p class="student-view__foot text-xs text-muted" id="student-view-foot">

@@ -1,5 +1,5 @@
 // ============================================================
-// dashboard.js — visão geral do personal (/dashboard)
+// dashboard.js — visão geral do admin (/dashboard)
 // ------------------------------------------------------------
 // Junta o resumo da API com os dados que já existem para
 // transformar o dashboard em um painel de ação:
@@ -218,7 +218,7 @@ function renderCommentItem(t) {
   const last = t.feedback[t.feedback.length - 1];
   if (!last) return '';
   const waiting = t.awaiting_reply;
-  const who = last.author_role === 'personal' ? 'Você respondeu' : 'Aluno';
+  const who = last.author_role === 'aluno' ? 'Aluno' : 'Você respondeu';
   return `
     <li class="dash-comment${waiting ? ' is-waiting' : ''}">
       <div class="dash-comment__head">
@@ -327,7 +327,7 @@ function render(data) {
     {
       label: 'Treinos ativos',
       value: activeWorkouts.length,
-      hint: `${plural(workouts.length, 'treino prescrito', 'treinos prescritos')}`,
+      hint: `${plural(workouts.length, 'treino montado', 'treinos montados')}`,
       icon: 'dumbbell',
       href: '/workouts',
       tone: 'primary'

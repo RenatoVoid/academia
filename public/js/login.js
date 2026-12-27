@@ -69,14 +69,14 @@ function applyMode(nextMode) {
   refs.passwordHint.hidden = !isRegister;
   refs.password.autocomplete = isRegister ? 'new-password' : 'current-password';
 
-  refs.eyebrow.textContent = isRegister ? 'Primeiro acesso' : 'Acesso do personal';
+  refs.eyebrow.textContent = isRegister ? 'Primeiro acesso' : 'Acesso do admin';
   refs.title.textContent = isRegister
-    ? (firstRun ? 'Crie sua conta de personal' : 'Criar conta')
+    ? (firstRun ? 'Crie a conta de admin' : 'Criar conta')
     : 'Entrar na sua conta';
   refs.subtitle.textContent = isRegister
     ? (firstRun
       ? 'Este cadastro assume a conta e os dados de demonstração já existentes no servidor.'
-      : 'Cada personal tem o próprio espaço, isolado dos demais.')
+      : 'A conta de admin gerencia o Grimório; os alunos criam as próprias contas em /aluno.')
     : 'Gerencie alunos, treinos e comentários.';
   refs.submit.textContent = isRegister ? 'Criar conta' : 'Entrar';
 

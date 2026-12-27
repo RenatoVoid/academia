@@ -5,10 +5,10 @@
 //  - auth/contas: users (com senha em scrypt) + sessions (token
 //    opaco guardado só como hash) + convite para assumir o banco
 //    legado da fase sem login;
-//  - domínio do personal: cada usuário tem seu próprio espaço
+//  - domínio do admin: cada conta tem seu próprio espaço
 //    isolado por owner_id (store.forOwner(userId));
 //  - área do aluno: dois jeitos de entrar, ambos com escopo restrito
-//    ao próprio aluno — login/senha definidos pelo personal
+//    ao próprio aluno — conta criada pelo próprio aluno com login/senha
 //    (student_sessions) ou link individual por access_token;
 //  - escopo do aluno: monta a área do aluno (treino ativo, histórico)
 //    sem nunca expor owner_id, token nem senha.
@@ -32,6 +32,19 @@ const {
   SEED_WORKOUTS,
   SEED_EXECUTIONS
 } = require('./seed');
+const {
+  GOALS, GOAL_LABELS,
+  EXPERIENCES,
+  SPLITS,
+  LOCATIONS, LOCATION_LABELS,
+  EQUIPMENTS
+} = require('./options');
+const {
+  getExerciseByKey,
+  findExerciseByName,
+  isExerciseAllowed,
+  listAlternatives
+} = require('./exercise-library');
 
 const DEFAULT_DB_FILE = path.join(__dirname, '..', 'data', 'grimorio.sqlite');
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // sessão de 30 dias
@@ -66,6 +79,55 @@ const numberOrNull = (value) => {
 };
 
 const normalizeEmail = (value) => clean(value)?.toLowerCase() || '';
+
+// Mensagem única para link individual inválido/rotacionado.
+const LINK_INVALID_MESSAGE = 'Link inválido ou expirado. Peça um novo link ao suporte.';
+
+// Fontes aceitas para um treino gerado/ajustado.
+const WORKOUT_SOURCES = ['ia', 'local', 'admin', 'seed'];
+
+const parseOnboarding = (text) => {
+  if (!text) return null;
+  try {
+    const data = JSON.parse(text);
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+};
+
+// Normaliza e valida a anamnese (usada ao salvar e ao importar backup).
+const normalizeOnboarding = (data = {}) => {
+  const goal = clean(data.goal);
+  if (!GOALS.includes(goal)) fail('Escolha um objetivo válido.');
+  const experience = clean(data.experience);
+  if (!EXPERIENCES.includes(experience)) fail('Escolha seu nível de experiência.');
+  const split = clean(data.split);
+  if (!SPLITS.includes(split)) fail('Escolha uma linha de treino válida.');
+  const days = Number(data.days_per_week);
+  if (!Number.isInteger(days) || days < 1 || days > 7) {
+    fail('Informe quantos dias por semana você quer treinar (1 a 7).');
+  }
+  const location = clean(data.location);
+  if (!LOCATIONS.includes(location)) fail('Escolha onde você vai treinar.');
+  const rawEquipment = Array.isArray(data.equipment) ? data.equipment : [];
+  const equipment = location === 'academia'
+    ? []
+    : [...new Set(rawEquipment.map((v) => clean(v)).filter((v) => EQUIPMENTS.includes(v)))];
+  const limitations = clean(data.limitations);
+  if (limitations && limitations.length > 500) {
+    fail('Limitações é muito longo (máx. 500).');
+  }
+  return {
+    goal,
+    experience,
+    split,
+    days_per_week: days,
+    location,
+    equipment,
+    limitations
+  };
+};
 
 /* ---------- Senhas (scrypt, sem dependências externas) ---------- */
 
@@ -130,10 +192,12 @@ const SCHEMA = `
     last_workout_days_ago INTEGER,
     access_token TEXT,
     login TEXT,
-    password_hash TEXT
+    password_hash TEXT,
+    onboarding TEXT,
+    onboarding_completed_at TEXT
   );
 
-  -- Sessões do aluno (login próprio), separadas das sessões do personal.
+  -- Sessões do aluno (login próprio), separadas das sessões do admin.
   CREATE TABLE IF NOT EXISTS student_sessions (
     token_hash TEXT PRIMARY KEY,
     student_id INTEGER NOT NULL,
@@ -150,7 +214,9 @@ const SCHEMA = `
     notes TEXT,
     status TEXT,
     created_at TEXT,
-    updated_at TEXT
+    updated_at TEXT,
+    source TEXT,
+    edited_by_student INTEGER NOT NULL DEFAULT 0
   );
 
   CREATE TABLE IF NOT EXISTS workout_sessions (
@@ -171,7 +237,10 @@ const SCHEMA = `
     reps TEXT,
     load TEXT,
     notes TEXT,
-    order_index INTEGER
+    order_index INTEGER,
+    library_key TEXT,
+    pattern TEXT,
+    muscle_group TEXT
   );
 
   CREATE TABLE IF NOT EXISTS execution_logs (
@@ -246,7 +315,9 @@ const mapStudent = (r) => (r ? {
   access_token: r.access_token,
   // Credenciais nunca saem daqui: só o login (para exibir) e se há acesso.
   login: r.login ?? null,
-  has_access: Boolean(r.login && r.password_hash)
+  has_access: Boolean(r.login && r.password_hash),
+  onboarding: parseOnboarding(r.onboarding),
+  onboarding_completed: Boolean(r.onboarding_completed_at)
 } : null);
 
 const mapWorkout = (r) => (r ? {
@@ -257,6 +328,8 @@ const mapWorkout = (r) => (r ? {
   goal: r.goal,
   notes: r.notes,
   status: r.status,
+  source: r.source ?? null,
+  edited_by_student: Boolean(r.edited_by_student),
   created_at: r.created_at,
   updated_at: r.updated_at
 } : null);
@@ -279,14 +352,17 @@ const mapExercise = (r) => (r ? {
   reps: r.reps,
   load: r.load,
   notes: r.notes,
-  order_index: r.order_index
+  order_index: r.order_index,
+  library_key: r.library_key ?? null,
+  pattern: r.pattern ?? null,
+  muscle_group: r.muscle_group ?? null
 } : null);
 
 const mapFeedback = (r) => (r ? {
   id: r.id,
   owner_id: r.owner_id,
   execution_log_id: r.execution_log_id,
-  author_role: r.author_role,
+  author_role: r.author_role === 'personal' ? 'admin' : r.author_role,
   message: r.message,
   created_at: r.created_at
 } : null);
@@ -367,22 +443,34 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
   const tableColumns = (table) =>
     db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
 
-  if (!tableColumns('users').includes('password_hash')) {
-    db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
-  }
-  if (!tableColumns('students').includes('access_token')) {
-    db.exec('ALTER TABLE students ADD COLUMN access_token TEXT');
-  }
-  if (!tableColumns('students').includes('login')) {
-    db.exec('ALTER TABLE students ADD COLUMN login TEXT');
-  }
-  if (!tableColumns('students').includes('password_hash')) {
-    db.exec('ALTER TABLE students ADD COLUMN password_hash TEXT');
-  }
+  const addColumn = (table, column, ddl) => {
+    if (!tableColumns(table).includes(column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+    }
+  };
+  addColumn('users', 'password_hash', 'TEXT');
+  addColumn('students', 'access_token', 'TEXT');
+  addColumn('students', 'login', 'TEXT');
+  addColumn('students', 'password_hash', 'TEXT');
+  // Pivot (autocadastro + anamnese + treino gerado por IA/fallback).
+  addColumn('students', 'onboarding', 'TEXT');
+  addColumn('students', 'onboarding_completed_at', 'TEXT');
+  addColumn('workouts', 'source', 'TEXT');
+  addColumn('workouts', 'edited_by_student', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('exercises', 'library_key', 'TEXT');
+  addColumn('exercises', 'pattern', 'TEXT');
+  addColumn('exercises', 'muscle_group', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_token ON students (access_token);');
   // Login do aluno é único no servidor inteiro (o aluno entra só com
-  // usuário + senha, sem precisar escolher o personal). NULLs são livres.
-  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_login ON students (login);');
+  // usuário + senha, sem precisar escolher o admin). NULLs são livres.
+  // Em banco antigo com logins duplicados, o índice é adiado (o cadastro
+  // segue validando a unicidade na aplicação).
+  try {
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_login ON students (login);');
+  } catch (err) {
+    console.warn('[Grimório] Não foi possível criar índice único de login do aluno:', err.message);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_students_login ON students (login);');
+  }
 
   /* ---------- Meta + contadores globais de id ---------- */
 
@@ -446,7 +534,7 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
   };
   backfillStudentTokens();
 
-  /* ---------- Credenciais do aluno (definidas pelo personal) ---------- */
+  /* ---------- Credenciais do aluno (conta criada pelo aluno; admin pode resetar) ---------- */
 
   const normalizeStudentLogin = (value) => clean(value)?.toLowerCase() || '';
 
@@ -464,7 +552,7 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
 
   const validateStudentPassword = (value) => {
     const password = value == null ? '' : String(value);
-    if (password.length < 4) fail('A senha do aluno deve ter pelo menos 4 caracteres.');
+    if (password.length < 6) fail('A senha do aluno deve ter pelo menos 6 caracteres.');
     if (password.length > 100) fail('Senha do aluno muito longa (máx. 100).');
     return password;
   };
@@ -478,7 +566,8 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     name: row.name,
     login: row.login,
     status: row.status,
-    goal: row.goal
+    goal: row.goal,
+    has_onboarding: Boolean(row.onboarding_completed_at)
   } : null);
 
   // Resolve a linha do aluno a partir do cookie de sessão (ou null).
@@ -491,7 +580,7 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
   };
 
   /* ============================================================
-     ESCOPO DE UM DONO (personal trainer autenticado)
+     ESCOPO DE UM DONO (conta admin autenticada)
      ============================================================ */
 
   const createOwnerScope = (ownerId) => {
@@ -738,6 +827,223 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
       return mapStudent(findStudent(s.id));
     }
 
+    /* ---------- Anamnese, treino gerado e ajustes pelo aluno ---------- */
+
+    // Salva a anamnese validada e atualiza o objetivo exibido do aluno.
+    function saveStudentOnboarding(studentId, data = {}) {
+      const s = findStudent(studentId);
+      if (!s) notFound('Aluno não encontrado.');
+      if (s.status !== 'ativo') fail('A área do aluno está indisponível (aluno inativo).');
+      const intake = normalizeOnboarding(data);
+      db.prepare(
+        'UPDATE students SET onboarding = ?, onboarding_completed_at = ?, goal = ? WHERE id = ? AND owner_id = ?'
+      ).run(JSON.stringify(intake), nowIso(), GOAL_LABELS[intake.goal], s.id, ownerId);
+      return { student: mapStudent(findStudent(s.id)), intake };
+    }
+
+    const insertPlanExercise = (sessionId, ex) => {
+      const fields = normalizeExercise(ex || {});
+      const lib = ex?.library_key ? getExerciseByKey(ex.library_key) : findExerciseByName(fields.name);
+      const order = db.prepare(
+        'SELECT COALESCE(MAX(order_index), 0) + 1 AS n FROM exercises WHERE session_id = ? AND owner_id = ?'
+      ).get(sessionId, ownerId).n;
+      const id = nextId('exercisesSeq');
+      db.prepare(
+        'INSERT INTO exercises (id, owner_id, session_id, name, sets, reps, load, notes, order_index, library_key, pattern, muscle_group) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        id, ownerId, sessionId, fields.name, fields.sets, fields.reps, fields.load, fields.notes, order,
+        ex?.library_key ?? (lib ? lib.key : null),
+        ex?.pattern ?? (lib ? lib.pattern : null),
+        ex?.muscle_group ?? (lib ? lib.muscle_group : null)
+      );
+      return id;
+    };
+
+    // Cria o treino gerado (IA ou local) como ATIVO e arquiva os anteriores do aluno.
+    function applyGeneratedWorkout(studentId, plan, { source = 'local' } = {}) {
+      const s = findStudent(studentId);
+      if (!s) notFound('Aluno não encontrado.');
+      if (!plan || typeof plan !== 'object' || !Array.isArray(plan.sessions) || plan.sessions.length === 0) {
+        fail('Plano de treino inválido.');
+      }
+      if (plan.sessions.length > 12) fail('Plano de treino com sessões demais.');
+      const finalSource = WORKOUT_SOURCES.includes(source) ? source : 'local';
+      const timestamp = nowIso();
+      const rawName = String(plan.name ?? '').trim().slice(0, 120);
+      const name = cleanWorkoutName(rawName.length >= 2 ? rawName : 'Treino gerado');
+      const rawNotes = clean(plan.notes);
+      const notes = rawNotes ? rawNotes.slice(0, 500) : null;
+
+      const workoutId = tx(() => {
+        db.prepare(
+          "UPDATE workouts SET status = 'arquivado', updated_at = ? " +
+          "WHERE owner_id = ? AND student_id = ? AND status = 'ativo'"
+        ).run(timestamp, ownerId, s.id);
+
+        const id = nextId('workoutsSeq');
+        db.prepare(
+          'INSERT INTO workouts (id, owner_id, student_id, name, goal, notes, status, created_at, updated_at, source, edited_by_student) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'
+        ).run(id, ownerId, s.id, name, clean(plan.goal) || s.goal || null, notes, 'ativo', timestamp, timestamp, finalSource);
+
+        const insSession = db.prepare(
+          'INSERT INTO workout_sessions (id, owner_id, workout_id, name, notes, order_index) VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        plan.sessions.forEach((session, sIdx) => {
+          const rawSessionName = String(session?.name ?? '').trim().slice(0, 80);
+          const sessionName = rawSessionName || `Treino ${String.fromCharCode(65 + (sIdx % 26))}`;
+          const sessionId = nextId('sessionsSeq');
+          insSession.run(
+            sessionId, ownerId, id, sessionName,
+            session?.notes ? String(session.notes).slice(0, 300) : null, sIdx + 1
+          );
+          for (const ex of Array.isArray(session?.exercises) ? session.exercises : []) {
+            insertPlanExercise(sessionId, ex);
+          }
+        });
+        return id;
+      });
+
+      return workoutTree(findWorkout(workoutId));
+    }
+
+    const requireActiveStudentRow = (studentId) => {
+      const s = findStudent(studentId);
+      if (!s) notFound('Aluno não encontrado.');
+      if (s.status !== 'ativo') fail('A área do aluno está indisponível (aluno inativo).');
+      return s;
+    };
+
+    // Exercício pertencente ao treino ATIVO do aluno (ignora treinos arquivados).
+    function findActiveStudentExercise(studentId, exerciseId) {
+      const e = findExercise(exerciseId);
+      if (!e) notFound('Exercício não encontrado.');
+      const session = findSession(e.session_id);
+      if (!session) notFound('Exercício não encontrado.');
+      const w = findWorkout(session.workout_id);
+      if (!w || w.student_id !== Number(studentId) || w.status !== 'ativo') {
+        notFound('Exercício não encontrado no treino ativo do aluno.');
+      }
+      return { exercise: e, session, workout: w };
+    }
+
+    const libraryMetaForExercise = (e) => {
+      const lib = e.library_key ? getExerciseByKey(e.library_key) : findExerciseByName(e.name);
+      return {
+        library_key: e.library_key || (lib ? lib.key : null),
+        pattern: e.pattern || (lib ? lib.pattern : null),
+        muscle_group: e.muscle_group || (lib ? lib.muscle_group : null),
+        name: e.name
+      };
+    };
+
+    const markWorkoutEdited = (workoutId) => {
+      db.prepare('UPDATE workouts SET edited_by_student = 1, updated_at = ? WHERE id = ? AND owner_id = ?')
+        .run(nowIso(), Number(workoutId), ownerId);
+    };
+
+    // Alternativas compatíveis com o local, equipamentos e limitações do aluno.
+    function getExerciseAlternatives(studentId, exerciseId) {
+      const student = requireActiveStudentRow(studentId);
+      const { exercise } = findActiveStudentExercise(student.id, exerciseId);
+      const intake = parseOnboarding(student.onboarding) || {};
+      const alternatives = listAlternatives(libraryMetaForExercise(exercise), intake).map((ex) => ({
+        key: ex.key,
+        name: ex.name,
+        pattern: ex.pattern,
+        muscle_group: ex.muscle_group,
+        equipment: ex.equipment,
+        level: ex.level,
+        notes: ex.notes || null
+      }));
+      return { exercise: mapExercise(exercise), alternatives };
+    }
+
+    function replaceStudentExercise(studentId, exerciseId, libraryKey) {
+      const student = requireActiveStudentRow(studentId);
+      const { exercise, workout } = findActiveStudentExercise(student.id, exerciseId);
+      const lib = getExerciseByKey(libraryKey);
+      if (!lib) fail('Exercício inválido.');
+      const intake = parseOnboarding(student.onboarding) || {};
+      if (!isExerciseAllowed(lib, intake)) {
+        fail('Este exercício não é compatível com seu local, equipamentos ou limitações.');
+      }
+      tx(() => {
+        db.prepare(
+          'UPDATE exercises SET name = ?, load = NULL, notes = ?, library_key = ?, pattern = ?, muscle_group = ? ' +
+          'WHERE id = ? AND owner_id = ?'
+        ).run(lib.name, lib.notes || null, lib.key, lib.pattern, lib.muscle_group, exercise.id, ownerId);
+        markWorkoutEdited(workout.id);
+      });
+      return workoutTree(findWorkout(workout.id));
+    }
+
+    function updateStudentExercise(studentId, exerciseId, data = {}) {
+      const student = requireActiveStudentRow(studentId);
+      const { exercise, workout } = findActiveStudentExercise(student.id, exerciseId);
+      const fields = normalizeExercise({
+        name: exercise.name,
+        sets: data.sets !== undefined ? data.sets : exercise.sets,
+        reps: data.reps !== undefined ? data.reps : exercise.reps,
+        load: data.load !== undefined ? data.load : exercise.load,
+        notes: data.notes !== undefined ? data.notes : exercise.notes
+      });
+      tx(() => {
+        db.prepare('UPDATE exercises SET sets = ?, reps = ?, load = ?, notes = ? WHERE id = ? AND owner_id = ?')
+          .run(fields.sets, fields.reps, fields.load, fields.notes, exercise.id, ownerId);
+        markWorkoutEdited(workout.id);
+      });
+      return workoutTree(findWorkout(workout.id));
+    }
+
+    function deleteStudentExercise(studentId, exerciseId) {
+      const student = requireActiveStudentRow(studentId);
+      const { exercise, workout } = findActiveStudentExercise(student.id, exerciseId);
+      tx(() => {
+        db.prepare('DELETE FROM exercises WHERE id = ? AND owner_id = ?').run(exercise.id, ownerId);
+        markWorkoutEdited(workout.id);
+      });
+      return workoutTree(findWorkout(workout.id));
+    }
+
+    function addStudentExercise(studentId, sessionId, data = {}) {
+      const student = requireActiveStudentRow(studentId);
+      const session = findSession(sessionId);
+      if (!session) notFound('Sessão não encontrada.');
+      const workout = findWorkout(session.workout_id);
+      if (!workout || workout.student_id !== student.id || workout.status !== 'ativo') {
+        notFound('Sessão não encontrada no treino ativo do aluno.');
+      }
+      const lib = getExerciseByKey(data.library_key);
+      if (!lib) fail('Escolha um exercício válido.');
+      const intake = parseOnboarding(student.onboarding) || {};
+      if (!isExerciseAllowed(lib, intake)) {
+        fail('Este exercício não é compatível com seu local, equipamentos ou limitações.');
+      }
+      const fields = normalizeExercise({
+        name: lib.name,
+        sets: data.sets !== undefined ? data.sets : 3,
+        reps: data.reps !== undefined ? data.reps : '10–12',
+        load: data.load !== undefined ? data.load : null,
+        notes: data.notes !== undefined ? data.notes : lib.notes
+      });
+      tx(() => {
+        const order = db.prepare(
+          'SELECT COALESCE(MAX(order_index), 0) + 1 AS n FROM exercises WHERE session_id = ? AND owner_id = ?'
+        ).get(session.id, ownerId).n;
+        db.prepare(
+          'INSERT INTO exercises (id, owner_id, session_id, name, sets, reps, load, notes, order_index, library_key, pattern, muscle_group) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).run(
+          nextId('exercisesSeq'), ownerId, session.id, fields.name, fields.sets, fields.reps,
+          fields.load, fields.notes, order, lib.key, lib.pattern, lib.muscle_group
+        );
+        markWorkoutEdited(workout.id);
+      });
+      return workoutTree(findWorkout(workout.id));
+    }
+
     /* ---------- Dashboard ---------- */
 
     function getDashboardSummary() {
@@ -948,8 +1254,8 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
         const feedbackIds = allocateIds('feedback', snapshot.feedback);
 
         const insStudent = db.prepare(
-          'INSERT INTO students (id, owner_id, name, email, phone, birth_date, goal, notes, status, last_workout_days_ago, access_token) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO students (id, owner_id, name, email, phone, birth_date, goal, notes, status, last_workout_days_ago, access_token, onboarding, onboarding_completed_at) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         for (const s of snapshot.students) {
           // Mantém o link do aluno quando o backup traz o token; backups
@@ -960,23 +1266,40 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
             token = generateAccessToken(usedTokens);
           }
           usedTokens.add(token);
+
+          // Anamnese só entra se for válida; senão o aluno fica sem anamnese.
+          let onboardingText = null;
+          let onboardingCompletedAt = null;
+          if (s.onboarding && typeof s.onboarding === 'object') {
+            try {
+              onboardingText = JSON.stringify(normalizeOnboarding(s.onboarding));
+              onboardingCompletedAt = clean(s.onboarding_completed_at) || nowIso();
+            } catch {
+              onboardingText = null;
+              onboardingCompletedAt = null;
+            }
+          }
+
           insStudent.run(
             studentIds.get(Number(s.id)), ownerId, s.name,
             s.email ?? null, s.phone ?? null, s.birth_date ?? null, s.goal ?? null, s.notes ?? null,
-            s.status ?? 'ativo', numberOrNull(s.last_workout_days_ago), token
+            s.status ?? 'ativo', numberOrNull(s.last_workout_days_ago), token,
+            onboardingText, onboardingCompletedAt
           );
         }
 
         const insWorkout = db.prepare(
-          'INSERT INTO workouts (id, owner_id, student_id, name, goal, notes, status, created_at, updated_at) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO workouts (id, owner_id, student_id, name, goal, notes, status, created_at, updated_at, source, edited_by_student) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         for (const w of snapshot.workouts) {
           const created = w.created_at ?? nowIso();
           insWorkout.run(
             workoutIds.get(Number(w.id)), ownerId, mapRef(studentIds, w.student_id),
             w.name ?? '', w.goal ?? null, w.notes ?? null, w.status ?? 'rascunho',
-            created, w.updated_at ?? created
+            created, w.updated_at ?? created,
+            WORKOUT_SOURCES.includes(w.source) ? w.source : 'admin',
+            w.edited_by_student ? 1 : 0
           );
         }
 
@@ -994,15 +1317,19 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
 
         // O rest_seconds de backups antigos é descartado (só colunas do modelo atual).
         const insExercise = db.prepare(
-          'INSERT INTO exercises (id, owner_id, session_id, name, sets, reps, load, notes, order_index) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO exercises (id, owner_id, session_id, name, sets, reps, load, notes, order_index, library_key, pattern, muscle_group) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         snapshot.exercises.forEach((ex, idx) => {
+          const lib = ex.library_key ? getExerciseByKey(ex.library_key) : findExerciseByName(ex.name);
           insExercise.run(
             exerciseIds.get(Number(ex.id)), ownerId, mapRef(sessionIds, ex.session_id),
             ex.name ?? '', numberOrNull(ex.sets) ?? 0, ex.reps ?? '',
             ex.load ?? null, ex.notes ?? null,
-            numberOrNull(ex.order_index) ?? idx + 1
+            numberOrNull(ex.order_index) ?? idx + 1,
+            ex.library_key || (lib ? lib.key : null),
+            ex.pattern || (lib ? lib.pattern : null),
+            ex.muscle_group || (lib ? lib.muscle_group : null)
           );
         });
 
@@ -1074,20 +1401,22 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
         }
 
         const insStudent = db.prepare(
-          'INSERT INTO students (id, owner_id, name, email, phone, birth_date, goal, notes, status, last_workout_days_ago, access_token) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO students (id, owner_id, name, email, phone, birth_date, goal, notes, status, last_workout_days_ago, access_token, onboarding, onboarding_completed_at) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         for (const s of SEED_STUDENTS) {
+          const onboarding = s.onboarding ? JSON.stringify(s.onboarding) : null;
           insStudent.run(
             nextId('studentsSeq'), ownerId, s.name,
             s.email ?? null, s.phone ?? null, s.birth_date ?? null, s.goal ?? null, s.notes ?? null,
-            s.status, s.last_workout_days_ago ?? null, generateAccessToken()
+            s.status, s.last_workout_days_ago ?? null, generateAccessToken(),
+            onboarding, onboarding ? '2026-01-10T09:00:00Z' : null
           );
         }
 
         const insWorkout = db.prepare(
-          'INSERT INTO workouts (id, owner_id, student_id, name, goal, notes, status, created_at, updated_at) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO workouts (id, owner_id, student_id, name, goal, notes, status, created_at, updated_at, source, edited_by_student) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'
         );
         const insSession = db.prepare(
           'INSERT INTO workout_sessions (id, owner_id, workout_id, name, notes, order_index) ' +
@@ -1108,7 +1437,7 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
           insWorkout.run(
             workoutId, ownerId, student.id, w.name,
             w.goal ?? null, w.notes ?? null, w.status || 'rascunho',
-            w.created_at, w.updated_at
+            w.created_at, w.updated_at, 'seed'
           );
 
           (w.sessions || []).forEach((s, sIdx) => {
@@ -1598,8 +1927,10 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
       const log = findExecution(data.execution_log_id);
       if (!log) notFound('Registro de treino não encontrado.');
 
-      const authorRole = data.author_role ?? 'aluno';
-      if (authorRole !== 'aluno' && authorRole !== 'personal') {
+      // Aceita 'admin' (atual) e 'personal' (legado) para gravar como 'admin'.
+      const rawRole = data.author_role ?? 'aluno';
+      const authorRole = rawRole === 'personal' ? 'admin' : rawRole;
+      if (authorRole !== 'aluno' && authorRole !== 'admin') {
         fail('Autor do comentário inválido.');
       }
 
@@ -1638,6 +1969,14 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
       rotateStudentToken,
       setStudentAccess,
       removeStudentAccess,
+      // Anamnese, treino gerado e ajustes do aluno
+      saveStudentOnboarding,
+      applyGeneratedWorkout,
+      getExerciseAlternatives,
+      replaceStudentExercise,
+      updateStudentExercise,
+      deleteStudentExercise,
+      addStudentExercise,
       // Dashboard
       getDashboardSummary,
       // Perfil
@@ -1817,10 +2156,45 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
   }
 
   /* ============================================================
-     ÁREA DO ALUNO (login próprio OU link individual por token)
+     ÁREA DO ALUNO (conta própria OU link individual por token)
      ============================================================ */
 
-  // Autentica o aluno com o login definido pelo personal.
+  // Autocadastro do aluno: cria a conta já com sessão (o chamador abre a sessão).
+  // O aluno entra no espaço do admin principal (menor id de users, normalmente 1).
+  function registerStudent(data = {}) {
+    const name = clean(data.name);
+    if (!name) fail('Nome é obrigatório.');
+    if (name.length > 60) fail('Nome muito longo (máx. 60).');
+
+    const login = validateStudentLogin(data.login);
+    const password = data.password == null ? '' : String(data.password);
+    if (password.length < 6) fail('A senha deve ter pelo menos 6 caracteres.');
+    if (password.length > 100) fail('Senha muito longa (máx. 100).');
+    if ((data.confirm != null || data.confirmPassword != null) &&
+        String(data.confirm ?? data.confirmPassword) !== password) {
+      fail('As senhas não conferem.');
+    }
+
+    const email = clean(data.email);
+    if (email && email.length > 150) fail('E-mail muito longo (máx. 150).');
+
+    return tx(() => {
+      const taken = db.prepare('SELECT id FROM students WHERE login = ?').get(login);
+      if (taken) fail('Este login já está em uso. Escolha outro.', 409);
+
+      const ownerId = db.prepare('SELECT COALESCE(MIN(id), 1) AS id FROM users').get().id;
+      const id = nextId('studentsSeq');
+      db.prepare(
+        'INSERT INTO students (id, owner_id, name, email, status, last_workout_days_ago, access_token, login, password_hash) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(id, ownerId, name, email, 'ativo', null, generateAccessToken(), login, hashPassword(password));
+
+      const row = db.prepare('SELECT * FROM students WHERE id = ?').get(id);
+      return { id: row.id, ...publicStudent(row) };
+    });
+  }
+
+  // Autentica o aluno com o login e a senha criados no autocadastro.
   function studentAuthenticate(login, password) {
     const cleanLogin = normalizeStudentLogin(login);
     const pass = password == null ? '' : String(password);
@@ -1838,7 +2212,7 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     return { id: row.id, ...publicStudent(row) };
   }
 
-  // Sessão do aluno: cookie próprio, separado da sessão do personal.
+    // Sessão do aluno: cookie próprio, separado da sessão do admin.
   function createStudentSession(studentId) {
     const token = crypto.randomBytes(32).toString('base64url');
     const tokenHash = hashToken(token);
@@ -1882,13 +2256,19 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     return out;
   }
 
-  // Monta a área do aluno (treino ativo + histórico). Aluno inativo
-  // recebe apenas nome/goal/status (sem treino nem histórico).
+  // Monta a área do aluno (anamnese + treino ativo + histórico). Aluno inativo
+  // recebe apenas nome/objetivo/status (sem treino nem histórico).
   function studentAreaForRow(student) {
     const active = student.status === 'ativo';
     const scope = forOwner(student.owner_id);
     return stripOwner({
-      student: { name: student.name, goal: student.goal, status: student.status },
+      student: {
+        name: student.name,
+        goal: student.goal,
+        status: student.status,
+        onboarding: parseOnboarding(student.onboarding),
+        onboarding_completed: Boolean(student.onboarding_completed_at)
+      },
       active_workout: active ? scope.getActiveWorkout(student.id) : null,
       executions: active ? scope.getExecutionLogs({ student_id: student.id }) : []
     });
@@ -1904,6 +2284,18 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     return student ? studentAreaForRow(student) : null;
   }
 
+  // Contexto mínimo para a API orquestrar anamnese/geração/ajustes sem expor
+  // dados internos do aluno ao cliente (owner_id nunca sai daqui).
+  const toCtx = (row) => (row ? { id: row.id, ownerId: row.owner_id, status: row.status } : null);
+
+  function resolveStudentBySession(token) {
+    return toCtx(studentBySession(token));
+  }
+
+  function resolveStudentByLink(token) {
+    return toCtx(studentByToken(token));
+  }
+
   function submitExecutionForRow(student, data = {}) {
     if (student.status !== 'ativo') {
       fail('A área do aluno está indisponível (aluno inativo).');
@@ -1913,7 +2305,7 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     const active = scope.getActiveWorkout(student.id);
     if (!active) fail('Nenhum treino ativo no momento.');
 
-    // O treino vem do vínculo do aluno com o personal; o cliente não escolhe.
+    // O treino vem do vínculo do aluno com a conta admin; o cliente não escolhe.
     return stripOwner(scope.submitExecution({
       workout_id: active.id,
       session_id: data.session_id,
@@ -1944,13 +2336,13 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
 
   function submitExecutionByToken(token, data = {}) {
     const student = studentByToken(token);
-    if (!student) notFound('Link inválido ou expirado. Peça um novo link ao seu personal.');
+    if (!student) notFound(LINK_INVALID_MESSAGE);
     return submitExecutionForRow(student, data);
   }
 
   function addFeedbackByToken(token, data = {}) {
     const student = studentByToken(token);
-    if (!student) notFound('Link inválido ou expirado. Peça um novo link ao seu personal.');
+    if (!student) notFound(LINK_INVALID_MESSAGE);
     return addFeedbackForRow(student, data);
   }
 
@@ -1967,20 +2359,23 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
   }
 
   return {
-    // Contas/sessões do personal
+    // Contas/sessões do admin
     getAuthStatus,
     createUser,
     authenticate,
     createSession,
     getUserBySession,
     deleteSession,
-    // Escopo autenticado do personal
+    // Escopo autenticado do admin
     forOwner,
     // Login/sessão do aluno
+    registerStudent,
     studentAuthenticate,
     createStudentSession,
     deleteStudentSession,
     getStudentBySession,
+    resolveStudentBySession,
+    resolveStudentByLink,
     // Área do aluno (por sessão ou por link individual)
     getStudentArea,
     getStudentAreaBySession,
