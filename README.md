@@ -7,16 +7,16 @@ App web de treino em que **o aluno cria a própria conta**, responde a **anamnes
 ## Como funciona (visão geral)
 
 1. **Aluno** abre `/` → **Sou aluno** → `/aluno`, cria a conta (nome, login, senha) ou entra com a conta que criou.
-2. No primeiro acesso, o aluno responde a **anamnese** (objetivo, experiência, linha de treino, dias por semana, local, equipamentos disponíveis e limitações em texto).
+2. No primeiro acesso, o aluno responde a **anamnese** em 4 passos (objetivo → experiência e linha de treino → dias por semana, local e equipamentos → limitações e revisão).
 3. O servidor gera o **treino ativo** com a IA configurada ou, na ausência/erro dela, com o **gerador local** (biblioteca de exercícios filtrada por local, equipamento, nível e limitações). O treino nasce com origem `ia` ou `local`.
-4. Na área do aluno, ele marca as séries feitas, registra carga, comenta com o admin e pode **editar, trocar, remover ou adicionar exercícios** (sempre dentro do que o local/equipamento/limitações permitem).
+4. Na área do aluno — um **app de celular** com abas **Treino, Histórico, Progresso e Perfil** — ele marca as séries feitas, registra o treino com carga usada e um recado opcional para o admin, acompanha a conversa com o admin no histórico, vê seus números e pode **editar, trocar, remover ou adicionar exercícios** em folhas inferiores (sempre dentro do que o local/equipamento/limitações permitem).
 5. O **admin** entra por `/login` (e-mail e senha) e usa o painel: visão geral, alunos (com resumo da anamnese e botão **Gerar novo treino**), treinos, ficha imprimível, comentários e configurações (backup/importação/restauração). O admin também pode usar o login do aluno em `/aluno/:token` (link individual).
 
 ## Páginas
 
 - `/` — landing pública com as duas portas: **Sou aluno** → `/aluno` e **Sou admin** → `/login`.
-- `/aluno` — página do aluno (standalone, sem menu do admin). Sem sessão mostra **Entrar** e **Criar conta**; com sessão abre a área (onboarding, se ainda não respondeu a anamnese; depois, treino ativo, registro e ajustes).
-- `/aluno/:token` — mesma área do aluno por **link individual** (sem login), útil para quem recebeu o link do admin.
+- `/aluno` — app do aluno (standalone, sem menu do admin, em tela cheia de celular). Sem sessão mostra **Entrar** e **Criar conta**; com sessão abre a anamnese em 4 passos (se ainda não respondeu) e depois o app com as abas **Treino / Histórico / Progresso / Perfil**.
+- `/aluno/:token` — mesma área do aluno por **link individual** (sem login, sem botão de sair), útil para quem recebeu o link do admin.
 - `/login` e `/register` — entrar na conta do admin ou criar conta (mesma tela em dois modos). No primeiro acesso de um banco novo, o cadastro assume a conta legada de demonstração.
 - `/dashboard` — visão geral: alunos ativos, alunos sem anamnese, treinos ativos, comentários aguardando resposta, atividade recente.
 - `/students` — listar, buscar, filtrar, cadastrar/editar, arquivar/reativar alunos; coluna **Anamnese** (respondida ou não + login) e, no modal, resumo da anamnese + **Gerar novo treino** + link individual (`/aluno/:token`: abrir, copiar, gerar novo). Também há suporte para o admin redefinir/remover o login do aluno.
@@ -25,6 +25,18 @@ App web de treino em que **o aluno cria a própria conta**, responde a **anamnes
 - `/settings` — sua conta, como funciona o acesso dos alunos, backup e dados (exportar/importar JSON) e restaurar demonstração.
 
 Atalhos: **Ctrl/Cmd+K** abre a busca rápida (alunos, treinos, páginas e ações) nas telas do admin.
+
+## Área do aluno (app mobile)
+
+A página `/aluno` e o link `/aluno/:token` carregam `public/pages/student-view.html` + `public/css/student-app.css` + `public/js/student-view.js` (o HTML é só um `#student-app`; o restante é montado no cliente). O visual é um app de celular dark com shell próprio (máx. 480 px, centralizado em telas grandes), barra do topo com a marca **Grimório** e avatar, e navegação inferior fixa.
+
+- **Treino**: card do treino ativo com selos de origem (**Gerado por IA** / **Gerado automaticamente** / **Montado pelo admin** e **Ajustado por você**), abas de sessão A/B/C (rolagem horizontal + setas do teclado), progresso da sessão e cartões de exercício com séries tocáveis, contagem “X/Y séries”, “Carga usada” e “Dica do exercício” expansíveis. O menu `⋯` abre as folhas de **Editar / Trocar / Remover**; “Adicionar exercício” abre a folha de opções compatíveis. A barra flutuante acima da navegação mostra quantos exercícios foram marcados e abre a folha **Registrar treino** (resumo do que será gravado + **Recado para o admin (opcional)**).
+- **Histórico**: registros do mais recente para o mais antigo; ao expandir, aparecem os exercícios (séries/carga), a seção **Conversa com o admin** (bolhas do aluno e do admin) e o campo para enviar um novo recado. Selos **Aguardando admin** / **Admin respondeu**.
+- **Progresso**: números gerais (treinos registrados, últimos 7 dias, séries concluídas, semanas ativas), gráfico dos últimos 7 dias, meta semanal (dias/semana da anamnese) e distribuição por sessão.
+- **Perfil**: dados da anamnese, **Refazer anamnese**, **Gerar novo treino**, treino ativo e conta (no modo sessão, usuário `@login` + **Sair da conta**; no link individual, aviso para não compartilhar o link).
+- **Folhas inferiores**: `role="dialog"`, foco preso, Escape/backdrop fecham, rolagem do fundo travada e validação inline; ao salvar um ajuste, o treino é atualizado na hora.
+- **Estados**: carregando, erro com “Tentar novamente”, link inválido, acompanhamento pausado (aluno inativo) e vazios de histórico/progresso. Os textos falam com o **admin** (não há mais “professor” na área do aluno).
+- O estado de navegação (aba ativa, folhas, marcações não registradas e rascunhos de recado) fica em memória; recarregar volta à aba **Treino**.
 
 ## Anamnese e geração do treino
 

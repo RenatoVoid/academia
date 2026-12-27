@@ -1,0 +1,2442 @@
+/* ============================================================
+   STUDENT APP — experiência mobile-first da área do aluno
+   ------------------------------------------------------------
+   Carregado só por student-view.html, depois de design-system.css.
+   Usa os tokens do design system e concentra o shell de app
+   (barra do topo + navegação inferior + folhas/modais), as telas
+   Treino, Histórico, Progresso e Perfil, a anamnese em passos e
+   o acesso (entrar / criar conta).
+   ============================================================ */
+
+:root {
+  --sapp-max: 480px;
+  --sapp-bar-h: 56px;
+  --sapp-nav-h: 64px;
+  --sapp-gutter: 16px;
+  --sapp-radius: 16px;
+}
+
+body[data-page="student-view"] {
+  background-color: #060608;
+  background-image: radial-gradient(circle at 50% -10%, rgba(196, 30, 58, 0.10), transparent 45%);
+  background-attachment: fixed;
+}
+
+/* Trava a rolagem do fundo enquanto uma folha inferior está aberta. */
+body.sapp-sheet-open {
+  overflow: hidden;
+}
+
+.sapp-noscript {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 28px 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.sapp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--sapp-max);
+  min-height: 100dvh;
+  margin: 0 auto;
+  background-color: var(--bg);
+}
+
+@media (min-width: 560px) {
+  .sapp {
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 0 80px rgba(0, 0, 0, 0.65);
+  }
+}
+
+/* ---------- Barra do topo ---------- */
+
+.sapp-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--sapp-bar-h);
+  padding: 0 var(--sapp-gutter);
+  background-color: rgba(10, 10, 13, 0.84);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(42, 42, 51, 0.7);
+}
+
+.sapp-bar__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sapp-bar__mark {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  filter: drop-shadow(0 2px 6px rgba(196, 30, 58, 0.3));
+}
+
+.sapp-bar__name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.sapp-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #C41E3A 0%, #7C1427 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+}
+
+.sapp-avatar:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ---------- Conteúdo principal ---------- */
+
+.sapp-main {
+  flex: 1;
+  padding: 18px var(--sapp-gutter) calc(var(--sapp-nav-h) + 28px + env(safe-area-inset-bottom, 0px));
+}
+
+.sapp-main--cta {
+  padding-bottom: calc(var(--sapp-nav-h) + 116px + env(safe-area-inset-bottom, 0px));
+}
+
+.sapp-screen {
+  animation: sapp-screen 0.2s ease;
+}
+
+@keyframes sapp-screen {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Navegação inferior ---------- */
+
+.sapp-nav {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 50;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(100%, var(--sapp-max));
+  height: calc(var(--sapp-nav-h) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background-color: rgba(20, 20, 26, 0.94);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border-top: 1px solid var(--border);
+}
+
+.sapp-nav__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 6px 2px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--transition-fast);
+}
+
+.sapp-nav__item:hover {
+  color: var(--text-secondary);
+}
+
+.sapp-nav__item.is-active {
+  color: var(--text-primary);
+}
+
+.sapp-nav__item.is-active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 22px;
+  height: 3px;
+  transform: translateX(-50%);
+  background-color: var(--primary);
+  border-radius: 0 0 3px 3px;
+}
+
+.sapp-nav__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: inherit;
+  transition: color var(--transition-fast);
+}
+
+.sapp-nav__item.is-active .sapp-nav__icon {
+  color: var(--primary);
+}
+
+.sapp-nav__icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.sapp-nav__item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+  border-radius: 10px;
+}
+
+/* ---------- Tipografia e blocos compartilhados ---------- */
+
+.sapp-head {
+  margin: 4px 0 18px;
+}
+
+.sapp-head__eyebrow {
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.sapp-head__title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.sapp-head__sub {
+  max-width: 36ch;
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sapp-card {
+  padding: 16px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--sapp-radius);
+}
+
+.sapp-card + .sapp-card {
+  margin-top: 12px;
+}
+
+.sapp-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sapp-card__title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.sapp-card__text {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.sapp-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sapp-muted {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sapp-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.sapp-btnrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.sapp-btnrow .btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  font-weight: 600;
+}
+
+.sapp-error {
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #FCA5A5;
+  background-color: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  border-radius: 10px;
+}
+
+.sapp-error:empty {
+  display: none;
+}
+
+/* Selos de origem do treino e de status */
+.sapp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-radius: var(--radius-pill);
+}
+
+.sapp-badge svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.sapp-badge--ia { color: var(--accent); background-color: rgba(16, 217, 126, 0.13); }
+.sapp-badge--local { color: #A78BFA; background-color: rgba(139, 92, 246, 0.15); }
+.sapp-badge--admin { color: #93C5FD; background-color: rgba(96, 165, 250, 0.13); }
+.sapp-badge--edited { color: var(--warning); background-color: rgba(245, 158, 11, 0.13); }
+.sapp-badge--active { color: var(--accent); background-color: rgba(16, 217, 126, 0.12); }
+.sapp-badge--done { color: var(--accent); background-color: rgba(16, 217, 126, 0.12); }
+.sapp-badge--wait { color: var(--warning); background-color: rgba(245, 158, 11, 0.12); }
+
+/* ---------- Estados (vazio, erro, carregando) ---------- */
+
+.sapp-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 100dvh;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.sapp-state--inline {
+  min-height: 0;
+  padding: 34px 20px;
+  background-color: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: 18px;
+}
+
+.sapp-state--spaced {
+  margin-top: 14px;
+}
+
+.sapp-state__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  color: var(--primary);
+  background-color: rgba(196, 30, 58, 0.1);
+  border-radius: 18px;
+}
+
+.sapp-state__icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.sapp-state__title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.sapp-state__text {
+  max-width: 31ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.sapp-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.sapp-state__actions .btn {
+  min-height: 42px;
+  font-weight: 600;
+}
+
+.sapp-state--inline .sapp-state__actions .btn {
+  flex: 1 1 auto;
+}
+
+.sapp-loading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 60dvh;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.sapp-fatal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.sapp-fatal .sapp-bar {
+  position: static;
+}
+
+.sapp-fatal__inner {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ============================================================
+   ACESSO — entrar / criar conta
+   ============================================================ */
+
+.sapp--auth {
+  justify-content: center;
+}
+
+.sapp-auth {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 36px 20px 28px;
+}
+
+.sapp-auth__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.sapp-auth__mark {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  filter: drop-shadow(0 4px 14px rgba(196, 30, 58, 0.35));
+}
+
+.sapp-auth__kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.sapp-auth__title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.sapp-auth__card {
+  padding: 22px 20px;
+  border-radius: 20px;
+}
+
+.sapp-auth__heading {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.sapp-auth__sub {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sapp-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 18px 0 16px;
+  padding: 4px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.sapp-tab {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: transparent;
+  border: 0;
+  border-radius: 9px;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.sapp-tab:hover { color: var(--text-primary); }
+.sapp-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.sapp-tab.is-active {
+  color: var(--text-primary);
+  background-color: var(--elevated);
+  box-shadow: var(--shadow-sm);
+}
+
+.sapp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sapp-form .field { gap: 6px; }
+.sapp-form .field__label { font-size: 12.5px; font-weight: 600; }
+.sapp-form .input { height: 46px; background-color: var(--bg); }
+.sapp-form .textarea { background-color: var(--bg); }
+
+.sapp-submit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 13px;
+}
+
+.sapp-auth__switch {
+  margin-top: 16px;
+  padding-top: 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+}
+
+.sapp-auth__back {
+  margin: 18px auto 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sapp-auth .sapp-error {
+  margin: -4px 0 12px;
+}
+
+.sapp-auth__back:hover { color: var(--text-primary); }
+
+/* ============================================================
+   ANAMNESE — fluxo em passos
+   ============================================================ */
+
+.sapp-flowbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--sapp-bar-h);
+  padding: 0 var(--sapp-gutter);
+  background-color: rgba(10, 10, 13, 0.86);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(42, 42, 51, 0.7);
+}
+
+.sapp-flowbar__progress {
+  flex: 1;
+  height: 5px;
+  overflow: hidden;
+  background-color: var(--elevated);
+  border-radius: var(--radius-pill);
+}
+
+.sapp-flowbar__progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), #E63956);
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.sapp-flowbar__step {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sapp-onb {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 22px var(--sapp-gutter) calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
+.sapp-onb__title {
+  margin-top: 2px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.sapp-onb__sub {
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sapp-onb .sapp-error {
+  margin-top: 14px;
+}
+
+.sapp-onb .sapp-form {
+  flex: 1;
+  gap: 22px;
+  margin-top: 20px;
+}
+
+.sapp-fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
+.sapp-fieldset.is-disabled .sapp-option {
+  cursor: not-allowed;
+}
+
+.sapp-fieldset.is-disabled .sapp-option__body {
+  opacity: 0.45;
+}
+
+.sapp-legend {
+  display: block;
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.sapp-legend__hint {
+  margin-bottom: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.sapp-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sapp-options--grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sapp-options--three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sapp-option {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sapp-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sapp-option__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  height: 100%;
+  padding: 12px 13px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.sapp-option:hover .sapp-option__body {
+  border-color: var(--border-strong);
+  background-color: var(--elevated);
+}
+
+.sapp-option input:focus-visible + .sapp-option__body {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sapp-option input:checked + .sapp-option__body {
+  border-color: var(--primary);
+  background-color: rgba(196, 30, 58, 0.11);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.sapp-option__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.sapp-option__title::after {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.sapp-option input[type="checkbox"] + .sapp-option__body .sapp-option__title::after {
+  border-radius: 5px;
+}
+
+.sapp-option input[type="radio"]:checked + .sapp-option__body .sapp-option__title::after {
+  border-color: var(--primary);
+  background: radial-gradient(circle, var(--primary) 0 42%, transparent 46%);
+}
+
+.sapp-option input[type="checkbox"]:checked + .sapp-option__body .sapp-option__title::after {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+
+.sapp-option__hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* Dias por semana: 1..7 em pílulas */
+.sapp-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sapp-day {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sapp-day input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.sapp-day span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.sapp-day:hover span {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.sapp-day input:checked + span {
+  color: #FFFFFF;
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.sapp-day input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sapp-days__legend {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Revisão final da anamnese */
+.sapp-review {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 2px 14px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.sapp-review__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+}
+
+.sapp-review__row + .sapp-review__row {
+  border-top: 1px solid var(--border);
+}
+
+.sapp-review__row dt {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sapp-review__row dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: right;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sapp-onb__footer {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 20px;
+}
+
+.sapp-onb__footer .btn {
+  flex: 1;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 14px;
+}
+
+.sapp-onb__footer .btn--ghost {
+  flex: 0 0 auto;
+  padding: 0 16px;
+}
+
+.sapp-onb__note {
+  margin-top: 12px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* ============================================================
+   TELA TREINO
+   ============================================================ */
+
+.sapp-wcard {
+  position: relative;
+  overflow: hidden;
+  padding: 16px;
+  background: linear-gradient(160deg, #1B1B23 0%, #14141A 65%);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+
+.sapp-wcard::after {
+  content: '';
+  position: absolute;
+  top: -46px;
+  right: -34px;
+  width: 150px;
+  height: 150px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(196, 30, 58, 0.22), transparent 70%);
+}
+
+.sapp-wcard__top {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sapp-wcard__eyebrow {
+  margin-bottom: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.sapp-wcard__name {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.sapp-wcard__badges {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sapp-wcard__meta {
+  position: relative;
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sapp-wcard__note {
+  position: relative;
+  display: flex;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  border-top: 1px dashed var(--border-strong);
+}
+
+.sapp-wcard__note svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--primary);
+}
+
+/* Seletor de divisões (Treino A / B / C…) */
+.sapp-sessions {
+  display: flex;
+  gap: 10px;
+  margin: 16px calc(var(--sapp-gutter) * -1) 0;
+  padding: 2px var(--sapp-gutter) 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sapp-sessions::-webkit-scrollbar { display: none; }
+
+.sapp-session-tab {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 152px;
+  max-width: 216px;
+  padding: 10px 12px;
+  text-align: left;
+  scroll-snap-align: start;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.sapp-session-tab:hover {
+  border-color: var(--border-strong);
+}
+
+.sapp-session-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sapp-session-tab__code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background-color: var(--elevated);
+  border-radius: 10px;
+}
+
+.sapp-session-tab__text {
+  min-width: 0;
+}
+
+.sapp-session-tab__name {
+  display: block;
+  max-width: 132px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sapp-session-tab__meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sapp-session-tab.is-active {
+  background-color: rgba(196, 30, 58, 0.12);
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px rgba(196, 30, 58, 0.45);
+}
+
+.sapp-session-tab.is-active .sapp-session-tab__code {
+  color: #FFFFFF;
+  background-color: var(--primary);
+}
+
+/* Cabeçalho da sessão selecionada + progresso */
+.sapp-session-head {
+  margin-top: 16px;
+}
+
+.sapp-session-head__title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.sapp-session-head__meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sapp-progress {
+  height: 5px;
+  margin-top: 10px;
+  overflow: hidden;
+  background-color: var(--elevated);
+  border-radius: var(--radius-pill);
+}
+
+.sapp-progress > span {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #34E89E);
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.sapp-session-note {
+  margin-top: 12px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background-color: var(--surface);
+  border-left: 3px solid var(--primary);
+  border-radius: 0 10px 10px 0;
+}
+
+/* Cartões de exercício */
+.sapp-exlist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.sapp-ex {
+  padding: 14px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  transition:
+    border-color var(--transition-base),
+    background-color var(--transition-base);
+}
+
+.sapp-ex.is-done {
+  background: linear-gradient(180deg, rgba(16, 217, 126, 0.06), var(--surface) 62%);
+  border-color: rgba(16, 217, 126, 0.34);
+}
+
+.sapp-ex__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sapp-ex__titlewrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.sapp-ex__name {
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.sapp-ex__meta {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.sapp-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  color: var(--text-secondary);
+  background-color: transparent;
+  border-radius: 11px;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.sapp-iconbtn:hover {
+  color: var(--text-primary);
+  background-color: var(--elevated);
+}
+
+.sapp-iconbtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sapp-iconbtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sapp-ex__more {
+  margin: -7px -7px -7px 0;
+}
+
+.sapp-ex__menu {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  animation: sapp-fade 0.15s ease;
+}
+
+.sapp-ex__menubtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.sapp-ex__menubtn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.sapp-ex__menubtn:hover {
+  background-color: var(--elevated);
+  border-color: var(--border-strong);
+}
+
+.sapp-ex__menubtn.is-danger {
+  color: #F87171;
+}
+
+.sapp-ex__menubtn.is-danger:hover {
+  background-color: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.sapp-ex__sets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 13px;
+}
+
+.sapp-ex__sets-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.sapp-ex__count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: color var(--transition-fast);
+}
+
+.sapp-ex__count.is-complete {
+  color: var(--accent);
+}
+
+.sapp-ex__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sapp-set {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.sapp-set:hover {
+  color: var(--text-primary);
+  border-color: var(--text-muted);
+}
+
+.sapp-set:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sapp-set:active {
+  transform: scale(0.93);
+}
+
+.sapp-set.is-done {
+  color: var(--on-accent);
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.sapp-ex__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sapp-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  font-weight: 550;
+  text-align: left;
+  color: var(--text-secondary);
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.sapp-tool:hover {
+  color: var(--text-primary);
+  background-color: var(--elevated);
+  border-color: var(--border);
+}
+
+.sapp-tool[aria-expanded="true"] {
+  color: var(--text-primary);
+  background-color: var(--elevated);
+  border-color: var(--border);
+}
+
+.sapp-tool:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sapp-tool svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  opacity: 0.85;
+}
+
+.sapp-ex__loadfield {
+  margin-top: 8px;
+}
+
+.sapp-ex__loadfield .input {
+  height: 42px;
+  font-size: 13px;
+  background-color: var(--bg);
+}
+
+.sapp-ex__tip {
+  margin-top: 9px;
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background-color: var(--bg);
+  border-left: 2px solid var(--border-strong);
+  border-radius: 0 8px 8px 0;
+  animation: sapp-fade 0.15s ease;
+}
+
+.sapp-addbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: transparent;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.sapp-addbtn:hover {
+  color: var(--text-primary);
+  background-color: rgba(196, 30, 58, 0.06);
+  border-color: var(--primary);
+}
+
+.sapp-addbtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sapp-addbtn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Barra fixa de registro (acima da navegação) */
+.sapp-cta {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sapp-nav-h) + 10px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(calc(100% - 24px), calc(var(--sapp-max) - 24px));
+  padding: 10px 10px 10px 16px;
+  transform: translateX(-50%);
+  background-color: rgba(30, 30, 38, 0.95);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.sapp-cta__info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sapp-cta__count {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sapp-cta__hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sapp-cta__btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 12px;
+}
+
+/* ============================================================
+   FOLHAS (BOTTOM SHEETS) — registro e ajustes de exercício
+   ============================================================ */
+
+@keyframes sapp-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sapp-sheet-up {
+  from { opacity: 0.6; transform: translate(-50%, 28px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.sapp-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
+.sapp-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.64);
+  animation: sapp-fade 0.18s ease;
+}
+
+.sapp-sheet {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, var(--sapp-max));
+  max-height: min(90dvh, 780px);
+  transform: translateX(-50%);
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.55);
+  outline: none;
+  animation: sapp-sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sapp-sheet__grab {
+  flex: none;
+  width: 38px;
+  height: 4px;
+  margin: 8px auto 0;
+  background-color: var(--border-strong);
+  border-radius: var(--radius-pill);
+}
+
+.sapp-sheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: 12px 20px 6px;
+}
+
+.sapp-sheet__eyebrow {
+  margin-bottom: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.sapp-sheet__title {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.sapp-sheet__close {
+  margin: -4px -8px 0 0;
+  width: 40px;
+  height: 40px;
+}
+
+.sapp-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sapp-sheet__lead {
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sapp-sheet-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sapp-fields2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sapp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sapp-field--wide {
+  grid-column: 1 / -1;
+}
+
+.sapp-field__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sapp-field__label span {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.sapp-field .input,
+.sapp-field .select,
+.sapp-field .textarea {
+  background-color: var(--bg);
+}
+
+.sapp-field .input,
+.sapp-field .select {
+  height: 44px;
+}
+
+.sapp-field .textarea {
+  min-height: 88px;
+}
+
+.sapp-sheet__error {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #FCA5A5;
+}
+
+.sapp-sheet__error:empty {
+  display: none;
+}
+
+.sapp-sheet__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.sapp-sheet__actions .btn {
+  flex: 1;
+  min-height: 46px;
+  font-size: 13.5px;
+  font-weight: 650;
+  border-radius: 13px;
+}
+
+/* Conteúdo: registrar treino */
+.sapp-regsummary {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 14px;
+  overflow: hidden;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.sapp-regsummary__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+.sapp-regsummary__item + .sapp-regsummary__item {
+  border-top: 1px solid var(--border);
+}
+
+.sapp-regsummary__name {
+  min-width: 0;
+  font-weight: 550;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sapp-regsummary__meta {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* Conteúdo: trocar exercício */
+.sapp-alts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sapp-alt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.sapp-alt__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sapp-alt__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.sapp-alt__meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.sapp-alt__notes {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.sapp-alt__btn {
+  flex: none;
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+
+.sapp-sheet__question {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sapp-sheet__question strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+/* ============================================================
+   TELA HISTÓRICO
+   ============================================================ */
+
+.sapp-logs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sapp-log {
+  overflow: hidden;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  transition: border-color var(--transition-fast);
+}
+
+.sapp-log.is-open {
+  border-color: var(--border-strong);
+}
+
+.sapp-log__summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 14px;
+  text-align: left;
+  background-color: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sapp-log__summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+
+.sapp-log__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+  background-color: rgba(16, 217, 126, 0.09);
+  border-radius: 12px;
+}
+
+.sapp-log__icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.sapp-log__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sapp-log__title {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.sapp-log__sub {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.sapp-log__stats {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sapp-log__side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.sapp-log__chevron {
+  display: inline-flex;
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+}
+
+.sapp-log__chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sapp-log.is-open .sapp-log__chevron {
+  transform: rotate(180deg);
+}
+
+.sapp-log__body {
+  padding: 2px 14px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.sapp-log__ex {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  overflow: hidden;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.sapp-log__exrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+}
+
+.sapp-log__exrow + .sapp-log__exrow {
+  border-top: 1px solid var(--border);
+}
+
+.sapp-log__exname {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sapp-log__exmeta {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.sapp-thread {
+  margin-top: 14px;
+}
+
+.sapp-thread__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sapp-thread__title svg {
+  width: 13px;
+  height: 13px;
+}
+
+.sapp-thread__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sapp-bubble {
+  align-self: flex-start;
+  max-width: 88%;
+  padding: 8px 11px;
+  background-color: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  border-bottom-left-radius: 4px;
+}
+
+.sapp-bubble--admin {
+  align-self: flex-end;
+  background-color: rgba(16, 217, 126, 0.08);
+  border-color: rgba(16, 217, 126, 0.24);
+  border-bottom-left-radius: 13px;
+  border-bottom-right-radius: 4px;
+}
+
+.sapp-bubble__who {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sapp-bubble--admin .sapp-bubble__who {
+  color: var(--accent);
+  text-align: right;
+}
+
+.sapp-bubble__text {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.sapp-thread__empty {
+  margin: 0 0 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.sapp-reply {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sapp-reply .input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  font-size: 13px;
+  background-color: var(--bg);
+}
+
+.sapp-reply .btn {
+  flex: none;
+  min-height: 42px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+
+.sapp-reply-error {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #FCA5A5;
+}
+
+.sapp-reply-error:empty {
+  display: none;
+}
+
+/* ============================================================
+   TELA PROGRESSO
+   ============================================================ */
+
+.sapp-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sapp-stat {
+  padding: 14px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.sapp-stat__value {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sapp-stat__value small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sapp-stat__label {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.sapp-stat--accent .sapp-stat__value {
+  color: var(--accent);
+}
+
+.sapp-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  margin-top: 14px;
+}
+
+.sapp-week__day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.sapp-week__count {
+  min-height: 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.sapp-week__bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 46px;
+  padding: 4px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.sapp-week__day.is-active .sapp-week__bars {
+  background-color: rgba(16, 217, 126, 0.06);
+  border-color: rgba(16, 217, 126, 0.3);
+}
+
+.sapp-week__fill {
+  width: 58%;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--accent), #0B9E5B);
+}
+
+.sapp-week__label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sapp-week__day.is-today .sapp-week__label {
+  color: var(--text-primary);
+}
+
+.sapp-meter {
+  margin-top: 12px;
+}
+
+.sapp-meter__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sapp-meter__head b {
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.sapp-meter__track {
+  height: 8px;
+  overflow: hidden;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+
+.sapp-meter__fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.sapp-dist {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.sapp-dist__row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sapp-dist__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.sapp-dist__name {
+  min-width: 0;
+  font-weight: 550;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sapp-dist__count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.sapp-dist__track {
+  height: 6px;
+  overflow: hidden;
+  background-color: var(--bg);
+  border-radius: var(--radius-pill);
+}
+
+.sapp-dist__fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), #E04563);
+  border-radius: inherit;
+}
+
+.sapp-facts {
+  display: flex;
+  flex-direction: column;
+  margin: 6px 0 0;
+}
+
+.sapp-facts__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+}
+
+.sapp-facts__row + .sapp-facts__row {
+  border-top: 1px solid var(--border);
+}
+
+.sapp-facts__row dt {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.sapp-facts__row dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: right;
+  color: var(--text-primary);
+}
+
+/* ============================================================
+   TELA PERFIL
+   ============================================================ */
+
+.sapp-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 4px 0 18px;
+}
+
+.sapp-profile__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 58px;
+  height: 58px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #C41E3A 0%, #7C1427 100%);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-shadow: 0 6px 18px rgba(196, 30, 58, 0.28);
+}
+
+.sapp-profile__name {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.sapp-profile__sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.sapp-dl {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+}
+
+.sapp-dl__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+}
+
+.sapp-dl__row + .sapp-dl__row {
+  border-top: 1px solid var(--border);
+}
+
+.sapp-dl__row dt {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sapp-dl__row dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: right;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sapp-account {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sapp-account__line {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.sapp-account__line code {
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-primary);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.sapp-logout.btn {
+  width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+  color: #F87171;
+  background-color: rgba(239, 68, 68, 0.06);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.sapp-logout.btn:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.sapp-foot {
+  margin: 20px 0 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* ---------- Telas pequenas / movimento reduzido ---------- */
+
+@media (max-width: 360px) {
+  .sapp-head__title { font-size: 23px; }
+  .sapp-options--three { grid-template-columns: 1fr; }
+  .sapp-cta__hint { display: none; }
+  .sapp-stat__value { font-size: 21px; }
+}
+
+@media (max-width: 340px) {
+  .sapp-fields2 { grid-template-columns: 1fr; }
+  .sapp-cta { gap: 8px; padding-left: 12px; }
+  .sapp-cta__btn { padding: 0 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sapp-screen,
+  .sapp-sheet,
+  .sapp-sheet-backdrop,
+  .sapp-ex__menu,
+  .sapp-ex__tip {
+    animation: none;
+  }
+}

@@ -1512,7 +1512,8 @@ test('login do aluno: professor cria/edita acesso, sessão própria, área e rev
     assert.equal(alunoPage.status, 200);
     const alunoHtml = await alunoPage.text();
     assert.match(alunoHtml, /student-view\.js/);
-    assert.match(alunoHtml, /student-logout/);
+    assert.match(alunoHtml, /id="student-app"/);
+    assert.match(alunoHtml, /student-app\.css/);
 
     const tokenPage = await fetch(`${baseUrl}/aluno/${anaNow.access_token}`, { redirect: 'manual' });
     assert.equal(tokenPage.status, 200);

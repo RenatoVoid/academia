@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Área do aluno — Grimório</title>
   <meta name="theme-color" content="#0A0A0D">
   <!-- Link individual: não indexar e não vazar o token por Referer. -->
@@ -13,49 +13,24 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/design-system.css">
-  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/student-app.css">
 </head>
 <body data-page="student-view">
-  <!-- Área do aluno: sem o shell do admin (sem sidebar). Aceita dois
-       acessos: conta própria em /aluno (autocadastro com login + senha)
-       ou link individual /aluno/:token. Quem decide é o student-view.js;
-       o servidor valida o cookie ou o token. -->
-  <header class="navbar">
-    <div class="navbar__brand">
-      <a href="/" class="navbar__logo" aria-label="Grimório">
-        <img src="/assets/grimorio.svg" alt="" class="navbar__mark" width="32" height="32">
-        <span class="navbar__name">Grimório</span>
-      </a>
-    </div>
-    <div class="navbar__right">
-      <span class="badge badge--info">Área do aluno</span>
-      <button class="student-logout hidden" type="button" id="student-logout">Sair</button>
-    </div>
-  </header>
-
-  <main class="content student-view">
-    <div class="content__header" id="student-header">
-      <div>
-        <h1 class="content__title">Seu treino</h1>
-        <p class="content__subtitle">Monte seu treino com a anamnese, marque as séries feitas e ajuste os exercícios quando quiser</p>
-      </div>
-    </div>
-
-    <div class="loading-state" id="loading-state">
+  <!-- App do aluno em tela cheia (sem o shell do admin). Aceita dois acessos:
+       conta própria em /aluno (autocadastro com login + senha) ou link
+       individual /aluno/:token. Quem decide é o student-view.js; o servidor
+       valida o cookie ou o token. Todo o markup é montado dentro de
+       #student-app (shell, telas, folhas inferiores). -->
+  <div id="student-app" class="sapp">
+    <div class="sapp-loading" role="status" aria-live="polite">
       <div class="spinner" aria-hidden="true"></div>
-      <p class="text-muted">Carregando…</p>
+      <p>Carregando…</p>
     </div>
+  </div>
 
-    <div class="empty-state hidden" id="error-state"></div>
-
-    <!-- Conteúdo montado por student-view.js: entrar/criar conta, anamnese,
-         saudação, treino ativo (sessões/exercícios/ajustes), registro e histórico. -->
-    <div class="hidden" id="student-root"></div>
-
-    <p class="student-view__foot text-xs text-muted" id="student-view-foot">
-      Este é um link individual e seguro. Não compartilhe com outras pessoas.
-    </p>
-  </main>
+  <noscript>
+    <p class="sapp-noscript">Ative o JavaScript para usar a área do aluno do Grimório.</p>
+  </noscript>
 
   <script type="module" src="/js/student-view.js"></script>
 </body>
