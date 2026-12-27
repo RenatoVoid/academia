@@ -16,9 +16,10 @@
   <link rel="stylesheet" href="/css/layout.css">
 </head>
 <body data-page="student-view">
-  <!-- Área pública do aluno: sem login e sem o shell do personal (sem
-       sidebar). O aluno entra por um link individual /aluno/:token; o
-       token identifica aluno e personal no servidor. -->
+  <!-- Área do aluno: sem o shell do personal (sem sidebar). Aceita dois
+       acessos: login do aluno em /aluno (usuário + senha criados pelo
+       personal) ou link individual /aluno/:token. Quem decide é o
+       student-view.js; o servidor valida o cookie ou o token. -->
   <header class="navbar">
     <div class="navbar__brand">
       <a href="/" class="navbar__logo" aria-label="Grimório">
@@ -28,11 +29,12 @@
     </div>
     <div class="navbar__right">
       <span class="badge badge--info">Área do aluno</span>
+      <button class="student-logout hidden" type="button" id="student-logout">Sair</button>
     </div>
   </header>
 
   <main class="content student-view">
-    <div class="content__header">
+    <div class="content__header" id="student-header">
       <div>
         <h1 class="content__title">Seu treino</h1>
         <p class="content__subtitle">Marque as séries feitas, informe a carga usada e converse com seu personal</p>
@@ -41,16 +43,16 @@
 
     <div class="loading-state" id="loading-state">
       <div class="spinner" aria-hidden="true"></div>
-      <p class="text-muted">Carregando seu treino…</p>
+      <p class="text-muted">Carregando…</p>
     </div>
 
     <div class="empty-state hidden" id="error-state"></div>
 
-    <!-- Conteúdo montado por student-view.js: saudação, treino ativo
-         (sessões/exercícios), registro de execução e histórico. -->
+    <!-- Conteúdo montado por student-view.js: login do aluno, saudação,
+         treino ativo (sessões/exercícios), registro e histórico. -->
     <div class="hidden" id="student-root"></div>
 
-    <p class="student-view__foot text-xs text-muted">
+    <p class="student-view__foot text-xs text-muted" id="student-view-foot">
       Este é um link individual e seguro. Não compartilhe com outras pessoas.
     </p>
   </main>

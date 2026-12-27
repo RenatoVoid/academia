@@ -7,6 +7,10 @@
 
 const SESSION_COOKIE = 'grimorio_session';
 
+// O aluno tem cookie próprio: assim personal e aluno podem estar logados no
+// mesmo navegador sem uma sessão sobrescrever ou herdar o escopo da outra.
+const STUDENT_SESSION_COOKIE = 'grimorio_aluno_session';
+
 function parseCookies(header) {
   const out = {};
   if (!header) return out;
@@ -57,11 +61,30 @@ function clearSessionCookie(res, req) {
   res.clearCookie(SESSION_COOKIE, cookieOptions(req));
 }
 
+/* ---------- Sessão do aluno (área do aluno com login próprio) ---------- */
+
+function getStudentSessionToken(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  return cookies[STUDENT_SESSION_COOKIE] || null;
+}
+
+function setStudentSessionCookie(res, req, token, maxAgeMs) {
+  res.cookie(STUDENT_SESSION_COOKIE, token, { ...cookieOptions(req), maxAge: maxAgeMs });
+}
+
+function clearStudentSessionCookie(res, req) {
+  res.clearCookie(STUDENT_SESSION_COOKIE, cookieOptions(req));
+}
+
 module.exports = {
   SESSION_COOKIE,
+  STUDENT_SESSION_COOKIE,
   parseCookies,
   getSessionToken,
   getSession,
   setSessionCookie,
-  clearSessionCookie
+  clearSessionCookie,
+  getStudentSessionToken,
+  setStudentSessionCookie,
+  clearStudentSessionCookie
 };

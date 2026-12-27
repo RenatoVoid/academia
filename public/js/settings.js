@@ -320,6 +320,13 @@ async function refreshAll({ fillForm = true } = {}) {
   refs.countWorkouts.textContent = String(workouts.length);
   refs.countLogs.textContent = String(logs.length);
   refs.countComments.textContent = String(comments);
+
+  // Resumo de quantos alunos já têm login próprio em /aluno.
+  if (refs.accessChip) {
+    const withAccess = students.filter((s) => s.has_access).length;
+    refs.accessChip.textContent = `${withAccess} de ${plural(students.length, 'aluno', 'alunos')} com login`;
+    refs.accessChip.classList.toggle('settings-chip--ok', withAccess > 0);
+  }
 }
 
 function cacheRefs() {
@@ -338,6 +345,7 @@ function cacheRefs() {
     resetBtn: document.getElementById('reset-demo'),
     backupMeta: document.getElementById('backup-meta'),
     backupChip: document.getElementById('backup-status-chip'),
+    accessChip: document.getElementById('students-access-chip'),
     avatar: document.getElementById('profile-avatar'),
     displayName: document.getElementById('profile-display-name'),
     emailDisplay: document.getElementById('profile-email-display'),

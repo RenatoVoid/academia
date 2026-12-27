@@ -6,14 +6,20 @@
 //
 // Sessão: o servidor usa cookie httpOnly (SameSite=Lax); o JS não
 // lê o token. Se uma rota protegida responder 401, a página volta
-// para /login?next=<tela atual>. As rotas de auth e da área pública
-// do aluno (/student-area/:token) não disparam esse redirecionamento.
+// para /login?next=<tela atual>. As rotas de auth e da área do aluno
+// (/student-area…, tanto por login quanto por token) não disparam
+// esse redirecionamento — o aluno nunca é mandado ao login do personal.
 // ============================================================
 
 const API_BASE = '/api';
 
 function isPublicPath(path) {
-  return path.startsWith('/auth/') || path.startsWith('/student-area/');
+  return (
+    path.startsWith('/auth/') ||
+    path.startsWith('/student-auth/') ||
+    path === '/student-area' ||
+    path.startsWith('/student-area/')
+  );
 }
 
 function redirectToLogin() {
@@ -59,7 +65,9 @@ async function request(method, path, body) {
     const message =
       (payload && typeof payload === 'object' && payload.error) ||
       `Erro ao falar com o servidor (${response.status}).`;
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
 
   return payload;
@@ -118,6 +126,17 @@ export function reactivateStudent(id) {
 // Gera um novo link da área do aluno (o link antigo deixa de funcionar).
 export function rotateStudentToken(id) {
   return request('POST', `/students/${enc(id)}/rotate-token`);
+}
+
+// Login/senha do aluno (o personal cria e entrega ao aluno).
+// password em branco mantém a senha atual.
+export function setStudentAccess(id, data) {
+  return request('PUT', `/students/${enc(id)}/access`, data);
+}
+
+// Remove o login do aluno (o link individual continua valendo).
+export function removeStudentAccess(id) {
+  return request('DELETE', `/students/${enc(id)}/access`);
 }
 
 /* ---------- Dashboard ---------- */
@@ -274,4 +293,32 @@ export function submitExecutionByToken(token, data) {
 
 export function addFeedbackByToken(token, data) {
   return request('POST', `/student-area/${enc(token)}/feedback`, data);
+}
+
+/* ---------- Login do aluno (sessão própria, cookie separado) ---------- */
+
+export function getStudentAuthMe() {
+  return request('GET', '/student-auth/me');
+}
+
+export function studentLogin(login, password) {
+  return request('POST', '/student-auth/login', { login, password });
+}
+
+export function studentLogout() {
+  return request('POST', '/student-auth/logout');
+}
+
+/* ---------- Área do aluno com sessão (sem token na URL) ---------- */
+
+export function getMyStudentArea() {
+  return request('GET', '/student-area');
+}
+
+export function submitMyExecution(data) {
+  return request('POST', '/student-area/executions', data);
+}
+
+export function addMyFeedback(data) {
+  return request('POST', '/student-area/feedback', data);
 }

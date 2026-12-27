@@ -2,11 +2,13 @@
 // api.js — Rotas REST da API do Grimório
 // ------------------------------------------------------------
 // Públicas:
-//  - /api/auth/status|register|login|logout|me
-//  - /api/student-area/:token (e /executions, /feedback)
-// Todo o resto exige sessão (cookie httpOnly); cada requisição
-// autenticada usa o escopo do próprio dono (req.scope), então um
-// personal nunca enxerga/altera dados de outro.
+//  - /api/auth/status|register|login|logout|me        (personal)
+//  - /api/student-auth/login|logout|me                 (aluno)
+//  - /api/student-area/:token (e /executions, /feedback) (link do aluno)
+//  - /api/student-area (e /executions, /feedback) com cookie de aluno
+// Todo o resto exige sessão do personal (cookie httpOnly); cada
+// requisição autenticada usa o escopo do próprio dono (req.scope),
+// então um personal nunca enxerga/altera dados de outro.
 //
 // Erros de regra viram { error: "mensagem" } com 400/401/404/409
 // e 429 (muitas tentativas de login); falhas inesperadas → 500.
@@ -16,7 +18,10 @@ const express = require('express');
 const {
   getSessionToken,
   setSessionCookie,
-  clearSessionCookie
+  clearSessionCookie,
+  getStudentSessionToken,
+  setStudentSessionCookie,
+  clearStudentSessionCookie
 } = require('./session');
 
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
@@ -102,7 +107,60 @@ function createApiRouter(store) {
     res.json(token ? store.getUserBySession(token) : null);
   });
 
-  /* ---------- Área pública do aluno (token individual) ---------- */
+  /* ---------- Login do aluno (credenciais criadas pelo personal) ---------- */
+
+  router.get('/student-auth/me', (req, res) => {
+    const token = getStudentSessionToken(req);
+    res.json(token ? store.getStudentBySession(token) : null);
+  });
+
+  router.post('/student-auth/login', (req, res) => {
+    const { login, password } = body(req);
+    // Mesmo limite do login do personal, em chave própria (não mistura).
+    const key = attemptKey(req, `aluno:${login}`);
+    if (isLoginBlocked(key)) {
+      return res.status(429).json({
+        error: 'Muitas tentativas de login. Aguarde alguns minutos e tente de novo.'
+      });
+    }
+
+    let student;
+    try {
+      student = store.studentAuthenticate(login, password);
+    } catch (err) {
+      if (err && err.status === 401) registerLoginFailure(key);
+      throw err;
+    }
+
+    loginAttempts.delete(key);
+    const session = store.createStudentSession(student.id);
+    setStudentSessionCookie(res, req, session.token, session.maxAgeMs);
+    res.json(student);
+  });
+
+  router.post('/student-auth/logout', (req, res) => {
+    const token = getStudentSessionToken(req);
+    if (token) store.deleteStudentSession(token);
+    clearStudentSessionCookie(res, req);
+    res.json(true);
+  });
+
+  /* ---------- Área do aluno com sessão (login próprio) ---------- */
+
+  router.get('/student-area', (req, res) => {
+    const token = getStudentSessionToken(req);
+    const area = token ? store.getStudentAreaBySession(token) : null;
+    if (!area) return res.status(401).json({ error: 'Entre para continuar.' });
+    res.json(area);
+  });
+  router.post('/student-area/executions', (req, res) =>
+    res.json(store.submitExecutionBySession(getStudentSessionToken(req), body(req)))
+  );
+  router.post('/student-area/feedback', (req, res) =>
+    res.json(store.addFeedbackBySession(getStudentSessionToken(req), body(req)))
+  );
+
+  /* ---------- Área do aluno por link individual (token na URL) ---------- */
 
   router.get('/student-area/:token', (req, res) =>
     res.json(store.getStudentArea(req.params.token))
@@ -148,6 +206,13 @@ function createApiRouter(store) {
   );
   router.post('/students/:id/rotate-token', (req, res) =>
     res.json(req.scope.rotateStudentToken(Number(req.params.id)))
+  );
+  // Login/senha do aluno (definidos pelo próprio personal).
+  router.put('/students/:id/access', (req, res) =>
+    res.json(req.scope.setStudentAccess(Number(req.params.id), body(req)))
+  );
+  router.delete('/students/:id/access', (req, res) =>
+    res.json(req.scope.removeStudentAccess(Number(req.params.id)))
   );
 
   /* ---------- Dashboard ---------- */

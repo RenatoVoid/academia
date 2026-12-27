@@ -16,11 +16,11 @@
   <header class="navbar" id="navbar"></header>
   <div class="app-body">
     <aside class="sidebar" id="sidebar"></aside>
-    <main class="content">
+    <main class="content settings-page">
       <div class="content__header">
         <div>
           <h1 class="content__title">Configurações</h1>
-          <p class="content__subtitle">Perfil, backup dos dados e atalhos</p>
+          <p class="content__subtitle">Sua conta, o acesso dos alunos e os dados do servidor</p>
         </div>
       </div>
 
@@ -29,362 +29,172 @@
         <p class="text-muted">Carregando configurações…</p>
       </div>
 
-      <div class="hidden" id="settings-root">
-        <!-- Identidade do perfil: resumo visual do que está salvo -->
-        <section class="card settings-hero" aria-labelledby="settings-hero-title">
-          <div class="settings-hero__identity">
-            <span class="settings-hero__avatar" id="profile-avatar" aria-hidden="true">PT</span>
-            <div class="settings-hero__text">
-              <p class="settings-hero__eyebrow" id="settings-hero-title">Conta</p>
-              <h2 class="settings-hero__name" id="profile-display-name">Personal Trainer</h2>
-              <p class="settings-hero__meta">
-                <span id="profile-email-display">sem e-mail cadastrado</span>
-                <span class="settings-hero__dot" aria-hidden="true">·</span>
-                <span>Dados no servidor</span>
-              </p>
+      <div class="hidden settings-stack" id="settings-root">
+
+        <!-- Conta: identidade + nome exibido no app -->
+        <section class="card settings-section" aria-labelledby="account-title">
+          <header class="settings-section__head">
+            <div>
+              <h2 class="settings-section__title" id="account-title">Sua conta</h2>
+              <p class="settings-section__sub">Nome exibido no app e e-mail usado para entrar como personal.</p>
+            </div>
+            <span class="settings-state" id="profile-dirty-state" aria-live="polite">Tudo salvo</span>
+          </header>
+
+          <div class="settings-account">
+            <span class="settings-account__avatar" id="profile-avatar" aria-hidden="true">PT</span>
+            <div class="settings-account__info">
+              <p class="settings-account__name" id="profile-display-name">Personal Trainer</p>
+              <p class="settings-account__email" id="profile-email-display">sem e-mail cadastrado</p>
             </div>
           </div>
-          <div class="settings-hero__status" aria-label="Situação dos dados">
-            <span class="settings-chip settings-chip--ok" id="storage-status">Salvo no servidor</span>
-            <span class="settings-chip settings-chip--warn" id="backup-status-chip">Sem backup nesta sessão</span>
+
+          <form id="profile-form" class="settings-form" novalidate>
+            <div class="field">
+              <div class="settings-field__label-row">
+                <label class="field__label" for="profile-name">Nome</label>
+                <span class="settings-counter" id="profile-name-count" aria-hidden="true">0/60</span>
+              </div>
+              <input class="input" id="profile-name" name="name" type="text"
+                     maxlength="60" autocomplete="name" required
+                     aria-describedby="profile-name-error">
+              <p class="field__error" id="profile-name-error" role="alert" hidden></p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="profile-email">E-mail de acesso</label>
+              <input class="input" id="profile-email" type="email" disabled>
+              <p class="field__hint">É o e-mail que você usa para entrar como personal; não muda por aqui.</p>
+            </div>
+            <div class="settings-actions">
+              <button class="btn btn--primary" type="submit" id="profile-save">Salvar alterações</button>
+              <button class="btn btn--ghost" type="button" id="logout-btn">Sair da conta</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Acesso dos alunos: login próprio criado pelo personal -->
+        <section class="card settings-section" aria-labelledby="students-access-title">
+          <header class="settings-section__head">
+            <div>
+              <h2 class="settings-section__title" id="students-access-title">Acesso dos alunos</h2>
+              <p class="settings-section__sub">Como seus alunos entram na área de treino.</p>
+            </div>
+            <span class="settings-chip" id="students-access-chip">— com acesso</span>
+          </header>
+
+          <ol class="settings-flow">
+            <li class="settings-flow__item">
+              <span class="settings-flow__step" aria-hidden="true">1</span>
+              <div>
+                <p class="settings-flow__title">Crie o usuário e a senha do aluno</p>
+                <p class="settings-flow__text">
+                  Em <strong>Alunos → Editar aluno</strong>, preencha “Acesso do aluno”.
+                  Você escolhe o usuário e a senha (ou gera uma com um clique) e passa para ele.
+                </p>
+              </div>
+            </li>
+            <li class="settings-flow__item">
+              <span class="settings-flow__step" aria-hidden="true">2</span>
+              <div>
+                <p class="settings-flow__title">O aluno entra em <span class="text-mono">/aluno</span></p>
+                <p class="settings-flow__text">
+                  Funciona no celular e no computador. Se preferir, dá para enviar um
+                  link individual que dispensa login — também fica em Editar aluno.
+                </p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="settings-actions">
+            <a class="btn btn--secondary" href="/aluno" target="_blank" rel="noopener">Abrir página do aluno</a>
+            <a class="btn btn--ghost" href="/students">Ver alunos</a>
           </div>
         </section>
 
-        <div class="settings-grid">
-
-          <!-- Perfil: nome exibido no topo do app -->
-          <section class="card settings-card" aria-labelledby="profile-card-title">
-            <div class="card__header settings-card__header">
-              <div class="settings-card__head">
-                <span class="settings-card__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                    <circle cx="12" cy="7" r="4"/>
-                  </svg>
-                </span>
-                <div>
-                  <h2 class="card__title" id="profile-card-title">Perfil</h2>
-                  <p class="card__subtitle">Como você aparece no Grimório</p>
-                </div>
-              </div>
-              <span class="settings-state" id="profile-dirty-state" aria-live="polite">Tudo salvo</span>
+        <!-- Backup e dados: resumo + exportar/importar no mesmo lugar -->
+        <section class="card settings-section" aria-labelledby="backup-card-title">
+          <header class="settings-section__head">
+            <div>
+              <h2 class="settings-section__title" id="backup-card-title">Backup e dados</h2>
+              <p class="settings-section__sub">Tudo fica salvo no servidor; o arquivo JSON é uma cópia extra.</p>
             </div>
+            <span class="settings-chip" id="backup-status-chip">Sem backup nesta sessão</span>
+          </header>
 
-            <form id="profile-form" class="stack settings-form" novalidate>
-              <div class="field">
-                <div class="settings-field__label-row">
-                  <label class="field__label" for="profile-name">Nome</label>
-                  <span class="settings-counter" id="profile-name-count" aria-hidden="true">0/60</span>
-                </div>
-                <input class="input" id="profile-name" name="name" type="text"
-                       maxlength="60" autocomplete="name" required
-                       aria-describedby="profile-name-hint profile-name-error">
-                <p class="field__hint" id="profile-name-hint">Aparece no topo do aplicativo e nas fichas de treino.</p>
-                <p class="field__error" id="profile-name-error" role="alert" hidden></p>
-              </div>
-              <div class="field">
-                <label class="field__label" for="profile-email">E-mail</label>
-                <div class="settings-readonly">
-                  <input class="input" id="profile-email" type="email" disabled>
-                  <span class="settings-readonly__tag">login</span>
-                </div>
-                <p class="field__hint">É o e-mail usado para entrar na conta; não muda por aqui.</p>
-              </div>
-              <div class="settings-actions">
-                <button class="btn btn--primary" type="submit" id="profile-save">Salvar perfil</button>
-                <button class="btn btn--ghost" type="button" id="logout-btn">Sair da conta</button>
-                <span class="settings-actions__hint">Salvo na sua conta neste servidor — vale em todos os dispositivos.</span>
-              </div>
-            </form>
-          </section>
-
-          <!-- Backup: exportar / importar JSON -->
-          <section class="card settings-card" aria-labelledby="backup-card-title">
-            <div class="card__header settings-card__header">
-              <div class="settings-card__head">
-                <span class="settings-card__icon settings-card__icon--accent" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="7 10 12 15 17 10"/>
-                    <line x1="12" y1="15" x2="12" y2="3"/>
-                  </svg>
-                </span>
-                <div>
-                  <h2 class="card__title" id="backup-card-title">Backup dos dados</h2>
-                  <p class="card__subtitle">Leve seu progresso para outro aparelho</p>
-                </div>
-              </div>
+          <div class="settings-stats" aria-label="Resumo dos dados atuais">
+            <div class="settings-stat">
+              <span class="settings-stat__value" id="count-students">—</span>
+              <span class="settings-stat__label">Alunos</span>
             </div>
-
-            <p class="settings-text">
-              Seus dados ficam salvos no servidor (SQLite) e aparecem em qualquer
-              dispositivo ligado à sua conta. Exporte um backup JSON para guardar
-              uma cópia de segurança ou importar em outro servidor.
-            </p>
-
-            <div class="settings-backup__status" role="status">
-              <span class="settings-backup__status-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"/>
-                  <polyline points="12 7 12 12 15 14"/>
-                </svg>
-              </span>
-              <p class="settings-backup__meta" id="backup-meta"></p>
+            <div class="settings-stat">
+              <span class="settings-stat__value" id="count-workouts">—</span>
+              <span class="settings-stat__label">Treinos</span>
             </div>
-
-            <div class="settings-backup__actions">
-              <button class="btn btn--secondary" type="button" id="export-backup">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                  <path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
-                </svg>
-                <span>Exportar backup</span>
-              </button>
-              <button class="btn btn--secondary" type="button" id="import-backup">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                  <path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>
-                </svg>
-                <span>Importar backup</span>
-              </button>
-              <input type="file" id="import-file" accept=".json,application/json" hidden>
+            <div class="settings-stat">
+              <span class="settings-stat__value" id="count-logs">—</span>
+              <span class="settings-stat__label">Registros</span>
             </div>
-
-            <p class="settings-tip">
-              <span class="settings-tip__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/>
-                  <line x1="12" y1="8" x2="12.01" y2="8"/>
-                </svg>
-              </span>
-              <span><strong>Dica:</strong> exporte antes de importar em outro
-              servidor ou antes de restaurar a demonstração. A importação substitui
-              todos os dados atuais da sua conta (os de outros personais não mudam).</span>
-            </p>
-          </section>
-
-          <!-- Resumo dos dados atuais -->
-          <section class="card settings-card" aria-labelledby="summary-card-title">
-            <div class="card__header settings-card__header">
-              <div class="settings-card__head">
-                <span class="settings-card__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6" rx="1"/>
-                    <rect x="12" y="7" width="3" height="10" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/>
-                  </svg>
-                </span>
-                <div>
-                  <h2 class="card__title" id="summary-card-title">Resumo dos dados</h2>
-                  <p class="card__subtitle">O que existe no servidor agora</p>
-                </div>
-              </div>
+            <div class="settings-stat">
+              <span class="settings-stat__value" id="count-comments">—</span>
+              <span class="settings-stat__label">Comentários</span>
             </div>
-            <div class="settings-stats">
-              <div class="settings-stat">
-                <span class="settings-stat__value" id="count-students">—</span>
-                <span class="settings-stat__label">Alunos</span>
-              </div>
-              <div class="settings-stat">
-                <span class="settings-stat__value" id="count-workouts">—</span>
-                <span class="settings-stat__label">Treinos</span>
-              </div>
-              <div class="settings-stat">
-                <span class="settings-stat__value" id="count-logs">—</span>
-                <span class="settings-stat__label">Registros de treino</span>
-              </div>
-              <div class="settings-stat">
-                <span class="settings-stat__value" id="count-comments">—</span>
-                <span class="settings-stat__label">Comentários</span>
-              </div>
-            </div>
-            <p class="settings-note">
-              A contagem acompanha o que está salvo no servidor, inclusive após importar um backup.
-            </p>
-          </section>
+          </div>
 
-          <!-- Atalhos reais para as telas mais usadas -->
-          <section class="card settings-card" aria-labelledby="tips-card-title">
-            <div class="card__header settings-card__header">
-              <div class="settings-card__head">
-                <span class="settings-card__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>
-                  </svg>
-                </span>
-                <div>
-                  <h2 class="card__title" id="tips-card-title">Atalhos úteis</h2>
-                  <p class="card__subtitle">Vá direto ao que precisa</p>
-                </div>
-              </div>
-            </div>
-            <nav class="settings-links" aria-label="Atalhos">
-              <a class="settings-link" href="/students?novo=1">
-                <span class="settings-link__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                    <circle cx="9" cy="7" r="3"/><path d="M19 8v6"/><path d="M22 11h-6"/>
-                  </svg>
-                </span>
-                <span class="settings-link__text">
-                  <span class="settings-link__label">Cadastrar novo aluno</span>
-                  <span class="settings-link__hint">Abre o formulário direto</span>
-                </span>
-                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
-                </svg>
-              </a>
-              <a class="settings-link" href="/workouts?novo=1">
-                <span class="settings-link__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/>
-                    <path d="M21 9v6"/><path d="M6.5 12h11"/>
-                  </svg>
-                </span>
-                <span class="settings-link__text">
-                  <span class="settings-link__label">Criar novo treino</span>
-                  <span class="settings-link__hint">Nasce como rascunho com Treino A</span>
-                </span>
-                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
-                </svg>
-              </a>
-              <a class="settings-link" href="/comments?filtro=aguardando">
-                <span class="settings-link__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                  </svg>
-                </span>
-                <span class="settings-link__text">
-                  <span class="settings-link__label">Comentários aguardando resposta</span>
-                  <span class="settings-link__hint">Abre a fila já filtrada</span>
-                </span>
-                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
-                </svg>
-              </a>
-              <a class="settings-link" href="/students">
-                <span class="settings-link__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
-                    <circle cx="12" cy="12" r="3"/>
-                  </svg>
-                </span>
-                <span class="settings-link__text">
-                  <span class="settings-link__label">Abrir área do aluno</span>
-                  <span class="settings-link__hint">Escolha o aluno e copie o link individual</span>
-                </span>
-                <svg class="settings-link__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M5 12h14"/><path d="M12 5l7 7-7 7"/>
-                </svg>
-              </a>
-            </nav>
-            <p class="settings-tip">
-              <span class="settings-tip__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                     stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/>
-                  <line x1="12" y1="8" x2="12.01" y2="8"/>
-                </svg>
-              </span>
-              <span><strong>No celular:</strong> use o menu ☰ no topo, toque fora do
-              menu ou pressione Esc para fechar. Cada aluno acessa a própria área
-              pelo link individual gerado em Alunos (aba Área / modal Editar).</span>
-            </p>
-          </section>
+          <p class="settings-backup__meta" id="backup-meta">Nenhum backup exportado nesta sessão.</p>
 
-          <!-- Zona de perigo: ação destrutiva isolada -->
-          <section class="card settings-card settings-danger-zone" aria-labelledby="danger-card-title">
-            <div class="card__header settings-card__header">
-              <div class="settings-card__head">
-                <span class="settings-card__icon settings-card__icon--danger" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                    <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-                  </svg>
-                </span>
-                <div>
-                  <h2 class="card__title" id="danger-card-title">Zona de perigo</h2>
-                  <p class="card__subtitle">Ações irreversíveis para todos os dispositivos</p>
-                </div>
-              </div>
-            </div>
-            <p class="settings-text">
-              Restaurar a demonstração substitui alunos, treinos, registros,
-              comentários e o nome do perfil <strong>da sua conta</strong> pelos
-              exemplos originais. Outras contas neste servidor não são afetadas.
-              <strong>Essa ação não pode ser desfeita.</strong>
-            </p>
-            <div class="settings-actions">
-              <button class="btn settings-danger" type="button" id="reset-demo">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
-                </svg>
-                <span>Restaurar demonstração</span>
-              </button>
-            </div>
-          </section>
+          <div class="settings-backup__actions">
+            <button class="btn btn--secondary" type="button" id="export-backup">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
+              </svg>
+              <span>Exportar backup</span>
+            </button>
+            <button class="btn btn--secondary" type="button" id="import-backup">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>
+              </svg>
+              <span>Importar backup</span>
+            </button>
+            <input type="file" id="import-file" accept=".json,application/json" hidden>
+          </div>
 
-          <!-- Sobre este ambiente -->
-          <section class="card settings-card settings-about" aria-labelledby="about-card-title">
-            <div class="card__header settings-card__header">
-              <div class="settings-card__head">
-                <span class="settings-card__icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                       stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-                  </svg>
-                </span>
-                <div>
-                  <h2 class="card__title" id="about-card-title">Sobre o Grimório</h2>
-                  <p class="card__subtitle">Backend Node + SQLite, contas e links individuais</p>
-                </div>
-              </div>
-              <span class="badge badge--draft">v0.1</span>
-            </div>
-            <ul class="settings-about__list">
-              <li>
-                <span class="settings-about__label">Armazenamento</span>
-                <span class="settings-about__value">SQLite no servidor (data/grimorio.sqlite)</span>
-              </li>
-              <li>
-                <span class="settings-about__label">Acesso</span>
-                <span class="settings-about__value">Login com sessão httpOnly (30 dias)</span>
-              </li>
-              <li>
-                <span class="settings-about__label">Área do aluno</span>
-                <span class="settings-about__value">Link individual por token (/aluno/:token)</span>
-              </li>
-              <li>
-                <span class="settings-about__label">Busca rápida</span>
-                <span class="settings-about__value"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></span>
-              </li>
-              <li>
-                <span class="settings-about__label">Backup</span>
-                <span class="settings-about__value">Arquivo JSON exportado por você</span>
-              </li>
-            </ul>
-          </section>
+          <p class="settings-note">
+            O backup guarda alunos, treinos, registros e comentários. Importar substitui
+            os dados da sua conta (outros personais não mudam). Por segurança, usuários
+            e senhas dos alunos não vão no arquivo — defina o acesso de novo depois de importar.
+          </p>
+        </section>
 
-        </div>
+        <!-- Zona de perigo: ação destrutiva isolada -->
+        <section class="card settings-section settings-danger-zone" aria-labelledby="danger-card-title">
+          <header class="settings-section__head">
+            <div>
+              <h2 class="settings-section__title" id="danger-card-title">Restaurar demonstração</h2>
+              <p class="settings-section__sub">
+                Substitui alunos, treinos, registros, comentários e o nome do perfil desta conta
+                pelos exemplos originais. <strong>Não pode ser desfeito.</strong>
+              </p>
+            </div>
+          </header>
+          <div class="settings-actions">
+            <button class="btn settings-danger" type="button" id="reset-demo">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+              </svg>
+              <span>Restaurar demonstração</span>
+            </button>
+          </div>
+        </section>
+
+        <p class="settings-foot">
+          Grimório v0.1 · Dados em SQLite no servidor · Login com sessão de 30 dias ·
+          Atalho de busca: <kbd>Ctrl</kbd> + <kbd>K</kbd>
+        </p>
       </div>
     </main>
   </div>

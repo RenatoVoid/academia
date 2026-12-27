@@ -11,7 +11,9 @@ import {
   updateStudent,
   archiveStudent,
   reactivateStudent,
-  rotateStudentToken
+  rotateStudentToken,
+  setStudentAccess,
+  removeStudentAccess
 } from './api.js';
 import { openModal } from './modal.js';
 import { openConfirm } from './confirm.js';
@@ -79,6 +81,27 @@ async function copyText(text) {
   }
 }
 
+// Regras do login do aluno (as mesmas do servidor).
+const STUDENT_LOGIN_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+const normalizeLoginInput = (value) => String(value || '').trim().toLowerCase();
+
+// Senha amigável de ditar: sem letras/números que confundem (0/O, 1/l/I).
+function generatePassword(length = 8) {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const out = [];
+  let values = [];
+  try {
+    values = Array.from(window.crypto.getRandomValues(new Uint32Array(length)));
+  } catch {
+    values = [];
+  }
+  for (let i = 0; i < length; i++) {
+    const n = typeof values[i] === 'number' ? values[i] : Math.floor(Math.random() * 1e9);
+    out.push(chars[n % chars.length]);
+  }
+  return out.join('');
+}
+
 function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';
@@ -125,7 +148,7 @@ function applyFilters(students) {
     if (filters.status === 'inativo' && s.status !== 'inativo') return false;
     if (filters.status === 'em-risco' && !isAtRisk(s)) return false;
     if (q) {
-      const hay = `${normalize(s.name)} ${normalize(s.email)}`;
+      const hay = `${normalize(s.name)} ${normalize(s.email)} ${normalize(s.login)}`;
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -172,6 +195,9 @@ function renderTable(students) {
       const goalLine = s.goal
         ? `<div class="text-xs text-muted">${escapeHtml(s.goal)}</div>`
         : '';
+      const accessCell = s.has_access
+        ? `<span class="badge badge--active">Com acesso</span><div class="text-xs text-muted text-mono student-login-cell">${escapeHtml(s.login)}</div>`
+        : '<span class="text-muted">Sem acesso</span>';
       const archiveBtn =
         s.status === 'ativo'
           ? `<button class="btn btn--ghost btn--sm" type="button" data-action="archive" data-id="${s.id}" title="Arquivar" aria-label="Arquivar ${escapeHtml(s.name)}">${ICONS.archive}<span class="table-action__label">Arquivar</span></button>`
@@ -190,9 +216,10 @@ function renderTable(students) {
           </td>
           <td data-label="E-mail">${emailCell}</td>
           <td data-label="Status"><span class="badge ${badge.cls}">${badge.label}</span></td>
+          <td data-label="Acesso" class="student-access-cell">${accessCell}</td>
           <td data-label="Último treino" class="text-mono">${formatLastWorkout(s.last_workout_days_ago)}</td>
           <td class="table__actions">
-            <a class="btn btn--ghost btn--sm" href="${areaHref(s)}" target="_blank" rel="noopener" title="Abrir área do aluno (link individual)" aria-label="Abrir área do aluno de ${escapeHtml(s.name)}">${ICONS.eye}<span class="table-action__label">Área</span></a>
+            <a class="btn btn--ghost btn--sm" href="${areaHref(s)}" target="_blank" rel="noopener" title="Abrir área do aluno pelo link individual" aria-label="Abrir área do aluno de ${escapeHtml(s.name)}">${ICONS.eye}<span class="table-action__label">Área</span></a>
             <button class="btn btn--ghost btn--sm" type="button" data-action="edit" data-id="${s.id}" title="Editar" aria-label="Editar ${escapeHtml(s.name)}">${ICONS.edit}<span class="table-action__label">Editar</span></button>
             ${archiveBtn}
           </td>
@@ -317,6 +344,247 @@ function displayErrors(form, errors) {
   if (first) first.focus();
 }
 
+/* ---------- Bloco de acesso do aluno (usuário + senha) ---------- */
+
+function buildStudentAccessBlock(student) {
+  const isEdit = student != null;
+  const hasAccess = Boolean(student && student.has_access);
+
+  const block = document.createElement('div');
+  block.className = 'field student-access';
+  block.innerHTML = `
+    <div class="student-access__head">
+      <span class="field__label">Acesso do aluno (usuário e senha)</span>
+      <span class="badge ${hasAccess ? 'badge--active' : 'badge--draft'}" id="student-access-status">${hasAccess ? 'Acesso criado' : (isEdit ? 'Sem acesso' : 'Opcional')}</span>
+    </div>
+    <p class="field__hint">
+      É com este usuário e senha que o aluno entra em <strong>/aluno</strong>.
+      Passe os dados para ele por mensagem — a senha não fica visível depois.
+    </p>
+    <div class="form-row">
+      <div class="field">
+        <label class="field__label" for="student-login">Usuário</label>
+        <input class="input" id="student-login" type="text" maxlength="30"
+               autocomplete="off" autocapitalize="none" spellcheck="false"
+               placeholder="Ex.: ana.souza">
+        <div class="field__error" data-error="login"></div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="student-password">Senha</label>
+        <div class="student-access__pass">
+          <input class="input" id="student-password" type="text" maxlength="100"
+                 autocomplete="off" placeholder="Mínimo 4 caracteres">
+          <button class="btn btn--secondary btn--sm" type="button" id="generate-password">Gerar</button>
+        </div>
+        <div class="field__error" data-error="password"></div>
+      </div>
+    </div>
+    <p class="field__hint" id="student-password-hint">${
+      hasAccess
+        ? 'Deixe a senha em branco para manter a atual. Trocar a senha desconecta o aluno.'
+        : 'Mínimo de 4 caracteres. Use “Gerar” para criar uma senha fácil de ditar.'
+    }</p>
+    ${isEdit ? `
+      <div class="student-access__actions">
+        <button class="btn btn--primary btn--sm" type="button" id="save-access">Salvar acesso</button>
+        <button class="btn btn--secondary btn--sm" type="button" id="copy-access">Copiar dados</button>
+        <button class="btn btn--ghost btn--sm${hasAccess ? '' : ' hidden'}" type="button" id="remove-access">Remover acesso</button>
+      </div>` : ''}
+  `;
+
+  const loginInput = block.querySelector('#student-login');
+  const passInput = block.querySelector('#student-password');
+  const loginError = block.querySelector('[data-error="login"]');
+  const passError = block.querySelector('[data-error="password"]');
+  loginInput.value = student?.login || '';
+
+  loginInput.addEventListener('input', () => {
+    loginInput.classList.remove('is-error');
+    loginError.textContent = '';
+    // Usuário sempre em minúsculas e sem espaços (mais fácil de digitar).
+    const raw = loginInput.value;
+    const lowered = raw.toLowerCase().replace(/\s+/g, '');
+    if (lowered !== raw) {
+      const pos = loginInput.selectionStart;
+      loginInput.value = lowered;
+      try { loginInput.setSelectionRange(pos, pos); } catch { /* tipo sem seleção */ }
+    }
+  });
+  passInput.addEventListener('input', () => {
+    passInput.classList.remove('is-error');
+    passError.textContent = '';
+  });
+
+  block.querySelector('#generate-password').addEventListener('click', () => {
+    passInput.value = generatePassword(8);
+    passInput.classList.remove('is-error');
+    passError.textContent = '';
+    passInput.focus();
+    passInput.select();
+  });
+
+  // Valida usuário/senha. optional: cadastro novo aceita os dois em branco.
+  function validate({ optional = false } = {}) {
+    loginError.textContent = '';
+    passError.textContent = '';
+    loginInput.classList.remove('is-error');
+    passInput.classList.remove('is-error');
+
+    const login = normalizeLoginInput(loginInput.value);
+    const password = passInput.value;
+    if (optional && !login && !password) return { skip: true };
+
+    if (!login) {
+      loginError.textContent = 'Informe o usuário do aluno.';
+      loginInput.classList.add('is-error');
+      loginInput.focus();
+      return null;
+    }
+    if (!STUDENT_LOGIN_RE.test(login)) {
+      loginError.textContent = 'Use de 3 a 30 caracteres: letras sem acento, números, ponto, hífen ou _.';
+      loginInput.classList.add('is-error');
+      loginInput.focus();
+      return null;
+    }
+    const alreadyHasPassword = Boolean(student && student.has_access);
+    if (!password && !alreadyHasPassword) {
+      passError.textContent = 'Defina uma senha para o aluno.';
+      passInput.classList.add('is-error');
+      passInput.focus();
+      return null;
+    }
+    if (password && password.length < 4) {
+      passError.textContent = 'A senha deve ter pelo menos 4 caracteres.';
+      passInput.classList.add('is-error');
+      passInput.focus();
+      return null;
+    }
+    if (password.length > 100) {
+      passError.textContent = 'Senha muito longa (máx. 100).';
+      passInput.classList.add('is-error');
+      passInput.focus();
+      return null;
+    }
+    return { login, password };
+  }
+
+  if (isEdit) {
+    const statusEl = block.querySelector('#student-access-status');
+    const saveBtn = block.querySelector('#save-access');
+    const copyBtn = block.querySelector('#copy-access');
+    const removeBtn = block.querySelector('#remove-access');
+    const passHint = block.querySelector('#student-password-hint');
+
+    const syncAccessUi = () => {
+      const active = Boolean(student.has_access);
+      statusEl.textContent = active ? 'Acesso criado' : 'Sem acesso';
+      statusEl.className = `badge ${active ? 'badge--active' : 'badge--draft'}`;
+      removeBtn.classList.toggle('hidden', !active);
+      passHint.textContent = active
+        ? 'Deixe a senha em branco para manter a atual. Trocar a senha desconecta o aluno.'
+        : 'Mínimo de 4 caracteres. Use “Gerar” para criar uma senha fácil de ditar.';
+    };
+
+    saveBtn.addEventListener('click', async () => {
+      const data = validate();
+      if (!data) return;
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Salvando…';
+      try {
+        const updated = await setStudentAccess(student.id, data);
+        Object.assign(student, updated);
+        loginInput.value = updated.login || '';
+        passInput.value = '';
+        syncAccessUi();
+        toast({ message: 'Acesso do aluno salvo.', type: 'success' });
+        await refresh();
+      } catch (err) {
+        console.error('[students] Falha ao salvar acesso:', err);
+        toast({ message: err?.message || 'Não foi possível salvar o acesso.', type: 'error' });
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Salvar acesso';
+      }
+    });
+
+    // Enter nos campos de acesso salva o acesso (não fecha o cadastro).
+    [loginInput, passInput].forEach((input) => {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveBtn.click();
+        }
+      });
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      const login = normalizeLoginInput(loginInput.value) || student.login || '';
+      if (!login) {
+        toast({ message: 'Defina e salve o acesso antes de copiar.', type: 'error' });
+        loginInput.focus();
+        return;
+      }
+      const password = passInput.value;
+      const lines = [
+        `${student.name} — acesso ao Grimório`,
+        `Link: ${window.location.origin}/aluno`,
+        `Usuário: ${login}`,
+        `Senha: ${password || '(a senha que você definiu)'}`
+      ];
+      if (!password) {
+        lines.push('Obs.: por segurança a senha não fica salva aqui; se não lembrar, defina uma nova.');
+      }
+      const ok = await copyText(lines.join('\n'));
+      toast({
+        message: ok
+          ? 'Dados de acesso copiados. Envie para o aluno.'
+          : 'Não foi possível copiar. Anote o usuário e a senha manualmente.',
+        type: ok ? 'success' : 'error'
+      });
+    });
+
+    // Confirmação em dois cliques (mesmo padrão do "gerar novo link").
+    let removeArmed = false;
+    let removeTimer = null;
+    removeBtn.addEventListener('click', async () => {
+      if (!student.has_access) return;
+      if (!removeArmed) {
+        removeArmed = true;
+        removeBtn.textContent = 'Confirmar remoção do acesso';
+        removeBtn.classList.add('is-danger');
+        removeTimer = setTimeout(() => {
+          removeArmed = false;
+          removeBtn.textContent = 'Remover acesso';
+          removeBtn.classList.remove('is-danger');
+        }, 5000);
+        return;
+      }
+      clearTimeout(removeTimer);
+      removeArmed = false;
+      removeBtn.disabled = true;
+      removeBtn.textContent = 'Removendo…';
+      try {
+        const updated = await removeStudentAccess(student.id);
+        Object.assign(student, updated);
+        loginInput.value = '';
+        passInput.value = '';
+        syncAccessUi();
+        toast({ message: 'Acesso removido. O aluno ainda pode entrar pelo link individual.', type: 'success' });
+        await refresh();
+      } catch (err) {
+        console.error('[students] Falha ao remover acesso:', err);
+        toast({ message: err?.message || 'Não foi possível remover o acesso.', type: 'error' });
+      } finally {
+        removeBtn.disabled = false;
+        removeBtn.textContent = 'Remover acesso';
+        removeBtn.classList.remove('is-danger');
+      }
+    });
+  }
+
+  return { block, validate };
+}
+
 function openStudentForm(student) {
   const isEdit = student != null;
   const modal = openModal({ title: isEdit ? 'Editar aluno' : 'Novo aluno', size: 'md' });
@@ -366,6 +634,10 @@ function openStudentForm(student) {
   `;
   modal.body.appendChild(form);
 
+  // Login/senha do aluno: no cadastro é opcional; na edição tem botões próprios.
+  const access = buildStudentAccessBlock(student);
+  form.appendChild(access.block);
+
   if (isEdit) {
     form.querySelector('#student-name').value = student.name || '';
     form.querySelector('#student-email').value = student.email || '';
@@ -378,7 +650,7 @@ function openStudentForm(student) {
     const linkBlock = document.createElement('div');
     linkBlock.className = 'field student-link';
     linkBlock.innerHTML = `
-      <label class="field__label" for="student-link-url">Link do aluno</label>
+      <label class="field__label" for="student-link-url">Link alternativo (entra sem login)</label>
       <div class="student-link__row">
         <input class="input student-link__input" id="student-link-url" type="text"
                readonly value="${escapeHtml(areaUrl(student))}"
@@ -386,7 +658,7 @@ function openStudentForm(student) {
         <button class="btn btn--secondary btn--sm" type="button" id="copy-student-link">Copiar</button>
       </div>
       <p class="field__hint">
-        Quem abrir este link entra direto na área do aluno, sem login.
+        Quem abrir este link entra direto na área do aluno, sem usuário e senha.
         Gere um novo link para invalidar o antigo (útil se o link vazou).
       </p>
       <button class="btn btn--ghost btn--sm student-link__rotate" type="button" id="rotate-student-link">
@@ -480,8 +752,31 @@ function openStudentForm(student) {
         await updateStudent(student.id, data);
         toast({ message: 'Aluno atualizado.', type: 'success' });
       } else {
-        await createStudent(data);
-        toast({ message: 'Aluno cadastrado.', type: 'success' });
+        const accessData = access.validate({ optional: true });
+        if (!accessData) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = defaultLabel;
+          return;
+        }
+        const created = await createStudent(data);
+        if (!accessData.skip) {
+          try {
+            await setStudentAccess(created.id, accessData);
+          } catch (accessErr) {
+            console.error('[students] Aluno cadastrado, mas o acesso falhou:', accessErr);
+            toast({
+              message: `Aluno cadastrado, mas o acesso não foi criado: ${accessErr?.message || 'erro inesperado.'} Abra Editar aluno para ajustar o usuário.`,
+              type: 'error'
+            });
+            modal.close();
+            await refresh();
+            return;
+          }
+        }
+        toast({
+          message: accessData.skip ? 'Aluno cadastrado.' : 'Aluno cadastrado com acesso criado.',
+          type: 'success'
+        });
       }
       modal.close();
       await refresh();

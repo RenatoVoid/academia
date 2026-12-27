@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard — Grimório</title>
+  <title>Visão geral — Grimório</title>
   <meta name="theme-color" content="#0A0A0D">
   <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,19 +19,10 @@
     <main class="content dashboard">
       <div class="content__header">
         <div>
-          <h1 class="content__title">Dashboard</h1>
+          <h1 class="content__title">Visão geral</h1>
           <p class="content__subtitle" id="dashboard-subtitle">Visão geral dos seus alunos</p>
         </div>
         <div class="dashboard__actions">
-          <a class="btn btn--secondary" href="/students"
-             title="Escolha um aluno para abrir a área dele pelo link individual">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
-              <circle cx="12" cy="12" r="3"/>
-            </svg>
-            Área do aluno
-          </a>
           <a class="btn btn--secondary" href="/workouts?novo=1">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -51,7 +42,7 @@
 
       <div class="loading-state" id="loading-state">
         <div class="spinner" aria-hidden="true"></div>
-        <p class="text-muted">Carregando dashboard…</p>
+        <p class="text-muted">Carregando visão geral…</p>
       </div>
 
       <div class="empty-state hidden" id="error-state"></div>

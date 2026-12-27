@@ -2,21 +2,22 @@
 
 SaaS web para personal trainers gerenciarem seus alunos e prescreverem treinos.
 Cada personal tem uma conta própria (login por e-mail e senha) e um espaço isolado
-por `owner_id`; o aluno acompanha o treino por um **link individual** (`/aluno/:token`),
-sem precisar de login.
+por `owner_id`. O aluno entra na área dele em `/aluno` com o **usuário e a senha que o
+personal criou** (ou, se preferir, por um **link individual** `/aluno/:token` sem login).
 
 > Identidade: Grimório — dark Black Clover/Asta, trevo de cinco folhas, carmesim e esmeralda.
 
 ## Páginas
 
-- `/login` e `/register` — entrar na conta ou criar conta (a mesma tela em dois modos).
+- `/` e `/aluno` — portas de entrada. `/` é a página inicial com as duas opções (**Sou aluno** → `/aluno`; **Sou personal** → `/login`). `/aluno` é o login do aluno (usuário + senha definidos pelo personal); com a sessão do aluno ativa, a própria página abre a área dele.
+- `/login` e `/register` — entrar na conta do personal ou criar conta (a mesma tela em dois modos).
 - `/dashboard` — visão geral, indicadores, alunos que precisam de atenção, atividade e comentários.
-- `/students` — cadastro, busca, filtro por status e ações (abrir área do aluno, copiar/gerar novo link, editar, arquivar/reativar).
+- `/students` — cadastro, busca, filtro por status e ações (abrir área do aluno, copiar/gerar novo link, editar, arquivar/reativar). No modal de aluno há o bloco **Acesso do aluno** (usuário, senha, gerar senha, copiar dados, remover acesso).
 - `/workouts` e `/workouts/:id` — lista de treinos e editor de sessões/exercícios.
 - `/workouts/:id/ficha` — ficha de treino imprimível (imprimir ou salvar em PDF).
 - `/comments` — conversas com alunos (responder, buscar e filtrar por situação).
-- `/aluno/:token` — área pública do aluno: treino ativo, marcação de séries, registro de carga, histórico e comentários com o personal. Sem login e sem o menu do personal.
-- `/settings` — perfil (nome e avatar no topo do app), sair da conta, exportar/importar backup em JSON, resumo dos dados, atalhos e restaurar demonstração.
+- `/aluno` e `/aluno/:token` — área do aluno: treino ativo, marcação de séries, registro de carga, histórico e comentários com o personal. `/aluno` usa o login do aluno; `/aluno/:token` é o link individual (sem login). Em ambos não aparece o menu do personal.
+- `/settings` — sua conta (nome/avatar, sair), como funciona o acesso dos alunos, backup e dados (resumo, exportar/importar JSON) e restaurar demonstração.
 
 Atalhos de produtividade: **Ctrl/Cmd+K** (ou o botão **Buscar** no topo, ou `/` fora de campos)
 abre a busca rápida de alunos, treinos, páginas e ações em qualquer tela do personal.
@@ -33,17 +34,31 @@ abre a busca rápida de alunos, treinos, páginas e ações em qualquer tela do 
   (renovado a cada login); o banco guarda só o hash SHA-256 do token. Em HTTPS (ou com
   `X-Forwarded-Proto: https`), o cookie recebe `Secure` automaticamente. As senhas usam `scrypt`
   com sal aleatório (sem dependências novas).
-- **Proteção:** todas as rotas de `/api` (exceto `/api/auth/*` e `/api/student-area/*`) exigem
-  sessão e respondem `401 { "error": "Faça login para continuar." }` sem cookie válido. As páginas
-  do personal redirecionam para `/login?next=<caminho>` quando não há sessão; a tela de login só
-  volta para caminhos internos seguros. Tentativas de login erradas são limitadas (10 falhas por
-  IP + e-mail a cada 10 minutos → `429`).
-- **Área do aluno:** cada aluno tem um `access_token` aleatório (32 caracteres URL-safe). O link
-  é `/aluno/<token>` e aparece na lista de alunos (ícone do olho) e no modal de edição em
-  **Alunos** (com botões **Copiar** e **Gerar novo link** — o antigo deixa de funcionar na hora).
-  O servidor descobre aluno, dono e treino ativo pelo token; a resposta pública não inclui token
-  nem `owner_id`. Aluno inativo vê apenas o aviso de acompanhamento pausado; link inválido/revogado
-  vê “Link inválido ou expirado”. O aluno nunca tem login próprio.
+- **Proteção:** todas as rotas de `/api` (exceto `/api/auth/*`, `/api/student-auth/*` e
+  `/api/student-area*`) exigem sessão do personal e respondem `401 { "error": "Faça login para continuar." }`
+  sem cookie válido. As páginas do personal redirecionam para `/login?next=<caminho>` quando não há
+  sessão; a tela de login só volta para caminhos internos seguros. Tentativas de login erradas são
+  limitadas (10 falhas por IP + e-mail/login a cada 10 minutos → `429`).
+- **Login do aluno (definido pelo personal):** em **Alunos → Editar aluno → Acesso do aluno**, o
+  personal escolhe o usuário (3–30 caracteres: letras sem acento, números, `.`, `-` ou `_`,
+  normalizado em minúsculas e **único no servidor inteiro**) e a senha (mín. 4 caracteres; dá para
+  gerar uma aleatória fácil de ditar). O aluno entra em `/aluno` com usuário + senha. A senha usa
+  `scrypt` e nunca é exibida depois; senha em branco na edição mantém a atual. Trocar a senha,
+  remover o acesso ou arquivar o aluno **derruba na hora as sessões abertas** do aluno; trocar só o
+  usuário não derruba. A sessão do aluno fica em cookie próprio `grimorio_aluno_session` (httpOnly,
+  `SameSite=Lax`, 30 dias; só o hash SHA-256 do token no banco), separado do cookie do personal —
+  os dois podem estar logados no mesmo navegador sem se misturar.
+- **Área do aluno:** cada aluno também tem um `access_token` aleatório (32 caracteres URL-safe) para
+  o link individual `/aluno/<token>`, que aparece na lista de alunos (ícone do olho) e no modal de
+  edição (com botões **Copiar** e **Gerar novo link** — o antigo deixa de funcionar na hora). O
+  servidor descobre aluno, dono e treino ativo pelo token ou pela sessão do aluno; a resposta nunca
+  inclui token, `owner_id` nem senha. Aluno inativo vê apenas o aviso de acompanhamento pausado;
+  link inválido/revogado vê “Link inválido ou expirado”. Remover o login do aluno não invalida o link
+  individual (e vice-versa).
+- **Backup:** o JSON exporta alunos, treinos, registros, comentários e o token/link individual de
+  cada aluno, mas **não** exporta login nem senha do aluno (`login`/`password_hash`). Depois de
+  importar ou restaurar a demonstração, os acessos por login ficam em branco e precisam ser
+  definidos de novo pelo personal (os links individuais continuam).
 
 ## Backend e dados
 
@@ -70,8 +85,9 @@ npm start
 ```
 
 Acesse `http://localhost:3000`; no celular na mesma rede, `http://<IP-da-sua-máquina>:3000`.
-A porta padrão é 3000 (troque com a variável `PORT`). No primeiro acesso o app abre a tela de
-cadastro (“Primeiro acesso”) para você criar a conta de personal que assume os dados de demonstração.
+A porta padrão é 3000 (troque com a variável `PORT`). A página inicial `/` tem as duas portas:
+**Sou personal** leva a `/login` (no primeiro acesso, o cadastro assume os dados de demonstração)
+e **Sou aluno** leva a `/aluno` (login do aluno).
 
 ### Variáveis de ambiente
 
@@ -122,8 +138,9 @@ o Railway faz o build a partir do repositório.
 5. **Primeiro acesso:** abra o domínio e faça o cadastro imediatamente — a URL é pública e o
    primeiro cadastro assume a conta legada e os dados de demonstração. O cookie de sessão ganha
    `Secure` automaticamente atrás do HTTPS do Railway.
-6. **Celular:** entre com a conta, cadastre/abra um aluno, copie o link `/aluno/<token>` e teste
-   marcação de séries e comentário no celular.
+6. **Celular:** entre com a conta, abra um aluno e defina o **Acesso do aluno** (usuário + senha),
+   copie os dados e entre em `/aluno` pelo celular para testar marcação de séries e comentário.
+   Teste também o link individual `/aluno/<token>`.
 
 **Limites e cuidados do plano Free:**
 - Inclui US$ 5/mês de uso (CPU, RAM, tráfego e disco), sem cartão, com 1 volume de 0,5 GB — sobra
@@ -150,11 +167,13 @@ sem conta — só para testes). O Render Free não tem disco persistente e não 
 npm test
 ```
 
-Roda a suíte de integração (`test/api.test.js`, `node:test`, 11 grupos) contra um banco SQLite em
+Roda a suíte de integração (`test/api.test.js`, `node:test`, 12 grupos) contra um banco SQLite em
 memória: seed/dashboard/estáticos, alunos, treinos/sessões/exercícios, execuções/feedback,
 perfil/backup/importação/restauração, persistência em arquivo, migração de banco antigo, trava
-Basic, contas (cadastro/login/logout/rate limit/proteção de rotas), isolamento entre contas e área
-pública do aluno por token (registro, feedback, aluno inativo, rotação de link).
+Basic, contas (cadastro/login/logout/rate limit/proteção de rotas), isolamento entre contas, área
+pública do aluno por token (registro, feedback, aluno inativo, rotação de link) e login do aluno
+(criação/validação de acesso, login/logout, sessão própria, isolamento, revogação ao trocar senha/
+remover/arquivar, rate limit, backup sem credenciais e páginas `/` e `/aluno`).
 
 ### Desenvolvimento
 

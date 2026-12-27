@@ -7,7 +7,7 @@ import { initCommandPalette } from './command-palette.js';
 import { toast } from './toast.js';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard',   href: '/dashboard',  icon: 'dashboard' },
+  { id: 'dashboard', label: 'Visão geral', href: '/dashboard',  icon: 'dashboard' },
   { id: 'students',  label: 'Alunos',      href: '/students',   icon: 'students'  },
   { id: 'workouts',  label: 'Treinos',     href: '/workouts',   icon: 'workouts'  },
   { id: 'comments',  label: 'Comentários', href: '/comments',   icon: 'comments'  },
@@ -39,7 +39,7 @@ function buildNavbar() {
       <button class="navbar__menu-btn" id="menu-toggle" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">
         ${ICONS.menu}
       </button>
-      <a href="/dashboard" class="navbar__logo" aria-label="Grimório — Dashboard">
+      <a href="/dashboard" class="navbar__logo" aria-label="Grimório — Visão geral">
         <img src="/assets/grimorio.svg" alt="" class="navbar__mark" width="34" height="34">
         <span class="navbar__name">Grimório</span>
       </a>

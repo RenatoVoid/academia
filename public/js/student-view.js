@@ -20,12 +20,23 @@
 import {
   getStudentArea,
   submitExecutionByToken,
-  addFeedbackByToken
+  addFeedbackByToken,
+  getStudentAuthMe,
+  studentLogin,
+  studentLogout,
+  getMyStudentArea,
+  submitMyExecution,
+  addMyFeedback
 } from './api.js';
 import { toast } from './toast.js';
 
 /* ---------- Estado ---------- */
 
+// Dois modos de entrada:
+//  - 'token'   → /aluno/:token (link individual enviado pelo personal);
+//  - 'session' → /aluno (login com usuário + senha definidos pelo personal).
+let authMode = 'token';
+let loggedStudent = null;  // resposta de /student-auth/me no modo sessão
 let token = '';
 let student = null;
 let workout = null;        // árvore do treino ativo (ou null)
@@ -101,7 +112,140 @@ function renderError({ title, message, retry }) {
   if (retry) refs.error.querySelector('#retry-btn').addEventListener('click', retry);
 }
 
+/* ---------- Login do aluno (modo sessão em /aluno) ---------- */
+
+function syncChrome() {
+  const logged = authMode === 'session' && Boolean(loggedStudent);
+  if (refs.logoutBtn) refs.logoutBtn.classList.toggle('hidden', !logged);
+  if (refs.footer) {
+    refs.footer.textContent = authMode === 'session'
+      ? 'Acesso com o usuário e senha definidos pelo seu personal trainer.'
+      : 'Este é um link individual e seguro. Não compartilhe com outras pessoas.';
+  }
+}
+
+function renderLogin(notice = '') {
+  refs.loading.classList.add('hidden');
+  refs.error.classList.add('hidden');
+  refs.header?.classList.add('hidden');
+  refs.root.classList.remove('hidden');
+  refs.root.innerHTML = `
+    <section class="student-login" aria-labelledby="student-login-title">
+      <div class="card auth-card student-login__card">
+        <header class="auth-head">
+          <p class="auth-eyebrow">Área do aluno</p>
+          <h2 class="auth-title" id="student-login-title">Bem-vindo de volta</h2>
+          <p class="auth-subtitle">Entre com o usuário e a senha que seu personal trainer te passou.</p>
+        </header>
+
+        <div class="auth-error" id="student-login-error" role="alert"${notice ? '' : ' hidden'}>${escapeHtml(notice)}</div>
+
+        <form id="student-login-form" class="auth-form" novalidate>
+          <div class="field">
+            <label class="field__label" for="student-login-user">Usuário</label>
+            <input class="input" id="student-login-user" name="login" type="text"
+                   maxlength="30" autocomplete="username" autocapitalize="none"
+                   spellcheck="false" required placeholder="Ex.: ana.souza">
+          </div>
+          <div class="field">
+            <label class="field__label" for="student-login-pass">Senha</label>
+            <input class="input" id="student-login-pass" name="password" type="password"
+                   maxlength="100" autocomplete="current-password" required placeholder="Sua senha">
+          </div>
+          <button class="btn btn--primary auth-submit" type="submit" id="student-login-submit">Entrar</button>
+        </form>
+
+        <p class="student-login__hint">
+          Esqueceu ou ainda não tem acesso? Fale com seu personal trainer.
+        </p>
+      </div>
+    </section>
+  `;
+  refs.root.querySelector('#student-login-user')?.focus();
+  syncChrome();
+}
+
+async function onStudentLoginSubmit(form) {
+  const userInput = form.querySelector('#student-login-user');
+  const passInput = form.querySelector('#student-login-pass');
+  const errorEl = form.querySelector('#student-login-error');
+  const submitBtn = form.querySelector('#student-login-submit');
+  if (!userInput || !passInput || !submitBtn) return;
+
+  const login = userInput.value.trim();
+  const password = passInput.value;
+  const showLoginError = (message) => {
+    if (!errorEl) return;
+    errorEl.textContent = message || '';
+    errorEl.hidden = !message;
+  };
+
+  if (!login) {
+    showLoginError('Informe seu usuário.');
+    userInput.focus();
+    return;
+  }
+  if (!password) {
+    showLoginError('Informe sua senha.');
+    passInput.focus();
+    return;
+  }
+
+  showLoginError('');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Entrando…';
+
+  try {
+    loggedStudent = await studentLogin(login, password);
+    passInput.value = '';
+    await loadArea();
+  } catch (err) {
+    console.error('[student-view] Falha no login do aluno:', err);
+    showLoginError(err?.message || 'Não foi possível entrar. Tente novamente.');
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Entrar';
+    passInput.focus();
+  }
+}
+
+async function onLogoutClick() {
+  if (refs.logoutBtn?.disabled) return;
+  if (refs.logoutBtn) refs.logoutBtn.disabled = true;
+  try {
+    await studentLogout();
+    loggedStudent = null;
+    student = null;
+    workout = null;
+    logs = [];
+    selectedSessionId = null;
+    marks = {};
+    commentDraft = '';
+    replyDrafts.clear();
+    renderLogin();
+  } catch (err) {
+    console.error('[student-view] Falha ao sair:', err);
+    toast({ message: 'Não foi possível sair. Tente novamente.', type: 'error' });
+  } finally {
+    if (refs.logoutBtn) refs.logoutBtn.disabled = false;
+  }
+}
+
+/* ---------- Adaptadores (token × sessão) ---------- */
+
+function fetchArea() {
+  return authMode === 'session' ? getMyStudentArea() : getStudentArea(token);
+}
+
+function saveExecution(data) {
+  return authMode === 'session' ? submitMyExecution(data) : submitExecutionByToken(token, data);
+}
+
+function saveFeedback(data) {
+  return authMode === 'session' ? addMyFeedback(data) : addFeedbackByToken(token, data);
+}
+
 function renderAll() {
+  refs.header?.classList.remove('hidden');
   if (student.status !== 'ativo') {
     refs.root.innerHTML = `
       <div class="card empty-state student-empty">
@@ -136,6 +280,7 @@ function renderAll() {
 
   renderWorkout();
   renderHistory();
+  syncChrome();
   refs.root.classList.remove('hidden');
 }
 
@@ -427,15 +572,16 @@ async function onRegisterSubmit() {
   let succeeded = false;
   let commentFailed = false;
   try {
-    // O servidor descobre o treino ativo pelo token; só a sessão vai no corpo.
-    const log = await submitExecutionByToken(token, {
+  // No modo sessão o servidor descobre o treino ativo pelo aluno logado;
+  // no modo link, pelo token. Em ambos o cliente só manda a sessão.
+    const log = await saveExecution({
       session_id: session.id,
       exercises
     });
 
     if (comment) {
       try {
-        const fb = await addFeedbackByToken(token, {
+        const fb = await saveFeedback({
           execution_log_id: log.id,
           message: comment
         });
@@ -475,6 +621,10 @@ async function onRegisterSubmit() {
     }
   } catch (err) {
     console.error('[student-view] Falha ao registrar treino:', err);
+    if (authMode === 'session' && err?.status === 401) {
+      renderLogin('Sua sessão expirou. Entre novamente.');
+      return;
+    }
     showRegisterError(err?.message || 'Não foi possível registrar o treino. Tente novamente.');
     toast({ message: err?.message || 'Não foi possível registrar o treino.', type: 'error' });
   } finally {
@@ -603,8 +753,8 @@ async function onReplySubmit(form) {
   button.textContent = 'Enviando…';
 
   try {
-    // O papel "aluno" é imposto pelo servidor na rota pública.
-    const fb = await addFeedbackByToken(token, {
+    // O papel "aluno" é imposto pelo servidor (sessão ou link).
+    const fb = await saveFeedback({
       execution_log_id: log.id,
       message
     });
@@ -624,6 +774,10 @@ async function onReplySubmit(form) {
     }
   } catch (err) {
     console.error('[student-view] Falha ao enviar comentário:', err);
+    if (authMode === 'session' && err?.status === 401) {
+      renderLogin('Sua sessão expirou. Entre novamente.');
+      return;
+    }
     if (errorEl) errorEl.textContent = err?.message || 'Não foi possível enviar o comentário.';
     toast({ message: err?.message || 'Não foi possível enviar o comentário.', type: 'error' });
     button.disabled = false;
@@ -647,7 +801,10 @@ function onRootClick(e) {
 
 function onRootSubmit(e) {
   const form = e.target;
-  if (form.id === 'execution-form') {
+  if (form.id === 'student-login-form') {
+    e.preventDefault();
+    onStudentLoginSubmit(form);
+  } else if (form.id === 'execution-form') {
     e.preventDefault();
     onRegisterSubmit();
   } else if (form.matches && form.matches('form[data-log-form]')) {
@@ -659,6 +816,15 @@ function onRootSubmit(e) {
 function onRootInput(e) {
   const t = e.target;
   if (!t || !t.matches) return;
+
+  if (t.id === 'student-login-user' || t.id === 'student-login-pass') {
+    const errEl = document.getElementById('student-login-error');
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.hidden = true;
+    }
+    return;
+  }
 
   if (t.id === 'execution-comment') {
     commentDraft = t.value;
@@ -725,7 +891,7 @@ function renderInvalidLink() {
 }
 
 async function loadArea() {
-  if (!token) {
+  if (authMode === 'token' && !token) {
     renderInvalidLink();
     return;
   }
@@ -744,13 +910,19 @@ async function loadArea() {
   replyDrafts.clear();
 
   try {
-    const area = await getStudentArea(token);
+    const area = await fetchArea();
     if (!area || !area.student) {
+      if (authMode === 'session') {
+        loggedStudent = null;
+        renderLogin('Entre novamente para continuar.');
+        return;
+      }
       renderInvalidLink();
       return;
     }
 
     student = area.student;
+    loggedStudent = authMode === 'session' ? (loggedStudent || {}) : null;
     workout = area.active_workout || null;
     logs = Array.isArray(area.executions) ? area.executions : [];
     if (student.status === 'ativo' && workout?.sessions?.length) {
@@ -761,6 +933,11 @@ async function loadArea() {
     renderAll();
   } catch (err) {
     console.error('[student-view] Falha ao carregar área do aluno:', err);
+    if (authMode === 'session' && err?.status === 401) {
+      loggedStudent = null;
+      renderLogin('Sua sessão expirou. Entre novamente.');
+      return;
+    }
     renderError({
       title: 'Erro ao carregar',
       message: 'Não foi possível carregar sua área agora. Verifique sua conexão e tente novamente.',
@@ -771,20 +948,48 @@ async function loadArea() {
 
 /* ---------- Init ---------- */
 
+async function start() {
+  token = readToken();
+  authMode = token ? 'token' : 'session';
+  syncChrome();
+
+  if (authMode === 'token') {
+    await loadArea();
+    return;
+  }
+
+  // /aluno: se já existe sessão de aluno válida, abre a área direto.
+  refs.loading.classList.remove('hidden');
+  try {
+    loggedStudent = await getStudentAuthMe();
+  } catch {
+    loggedStudent = null;
+  }
+
+  if (!loggedStudent) {
+    renderLogin();
+    return;
+  }
+  await loadArea();
+}
+
 function init() {
   refs = {
     loading: document.getElementById('loading-state'),
     error: document.getElementById('error-state'),
-    root: document.getElementById('student-root')
+    root: document.getElementById('student-root'),
+    header: document.getElementById('student-header'),
+    footer: document.getElementById('student-view-foot'),
+    logoutBtn: document.getElementById('student-logout')
   };
 
   refs.root.addEventListener('click', onRootClick);
   refs.root.addEventListener('submit', onRootSubmit);
   refs.root.addEventListener('input', onRootInput);
   refs.root.addEventListener('keydown', onRootKeydown);
+  refs.logoutBtn?.addEventListener('click', onLogoutClick);
 
-  token = readToken();
-  loadArea();
+  start();
 }
 
 if (document.readyState === 'loading') {

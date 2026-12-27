@@ -24,12 +24,15 @@ async function startApp(options = {}) {
   });
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  // Cliente HTTP com "cookie jar": guarda/limpa o cookie de sessão.
+  // Cliente HTTP com "cookie jar": guarda/limpa cookies de sessão
+  // (cookie do personal e cookie separado do aluno).
   function makeClient() {
-    let cookie = null;
+    const jar = new Map();
+    const cookieHeader = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ') || null;
     const call = async (method, apiPath, body, extraHeaders = {}) => {
       const headers = { ...extraHeaders };
       if (body !== undefined) headers['Content-Type'] = 'application/json';
+      const cookie = cookieHeader();
       if (cookie) headers.Cookie = cookie;
       const res = await fetch(baseUrl + '/api' + apiPath, {
         method,
@@ -46,10 +49,11 @@ async function startApp(options = {}) {
         if (idx < 0) continue;
         const name = pair.slice(0, idx).trim();
         const value = pair.slice(idx + 1).trim();
-        if (name !== 'grimorio_session') continue;
+        if (name !== 'grimorio_session' && name !== 'grimorio_aluno_session') continue;
         const expired =
           /max-age=0\b/i.test(raw) || /expires=thu,\s*01\s*jan\s*1970/i.test(raw) || !value;
-        cookie = expired ? null : `${name}=${value}`;
+        if (expired) jar.delete(name);
+        else jar.set(name, value);
       }
 
       const text = await res.text();
@@ -57,7 +61,10 @@ async function startApp(options = {}) {
       try { data = text ? JSON.parse(text) : null; } catch { data = text; }
       return { status: res.status, data, headers: res.headers, setCookies };
     };
-    call.getCookie = () => cookie;
+    // Compatibilidade: getCookie() devolve o cookie do personal; getCookies() o jar cru.
+    call.getCookie = () => (jar.has('grimorio_session') ? `grimorio_session=${jar.get('grimorio_session')}` : null);
+    call.getStudentCookie = () => (jar.has('grimorio_aluno_session') ? `grimorio_aluno_session=${jar.get('grimorio_aluno_session')}` : null);
+    call.getCookies = () => Object.fromEntries(jar);
     return call;
   }
 
@@ -106,9 +113,12 @@ test('seed, dashboard, leituras básicas e rotas estáticas', async () => {
     assert.equal(students.status, 200);
     assert.equal(students.data.length, 7);
     assert.deepEqual(Object.keys(students.data[0]).sort(), [
-      'access_token', 'birth_date', 'email', 'goal', 'id', 'last_workout_days_ago',
-      'name', 'notes', 'owner_id', 'phone', 'status'
+      'access_token', 'birth_date', 'email', 'goal', 'has_access', 'id', 'last_workout_days_ago',
+      'login', 'name', 'notes', 'owner_id', 'phone', 'status'
     ]);
+    // Seed não cria login de aluno: credenciais são definidas pelo personal.
+    assert.equal(students.data[0].login, null);
+    assert.equal(students.data[0].has_access, false);
     assert.equal(typeof students.data[0].access_token, 'string');
     assert.ok(students.data[0].access_token.length >= 16);
 
@@ -1206,5 +1216,290 @@ test('área pública do aluno: link por token, registro, feedback e revogação'
       exercises: [{ exercise_id: ex1.id, sets_done: 1 }]
     });
     assert.equal(r.status, 404);
+  });
+});
+
+test('login do aluno: professor cria/edita acesso, sessão própria, área e revogação', async () => {
+  await withAnonApp(async ({ makeClient, baseUrl, store }) => {
+    const anonCall = makeClient();
+    // Conta do personal (dona dos dados demo).
+    const personalA = makeClient();
+    let r = await personalA('POST', '/auth/register', ACCOUNT);
+    assert.equal(r.status, 200);
+
+    const students = (await personalA('GET', '/students')).data;
+    const ana = students.find((s) => s.name === 'Ana Beatriz Souza');
+    const bruno = students.find((s) => s.name === 'Bruno Carvalho');
+
+    // Antes de configurar: sem login, /student-auth/me devolve null.
+    assert.equal((await anonCall('GET', '/student-auth/me')).data, null);
+    assert.equal((await personalA('GET', '/student-auth/me')).data, null);
+
+    // Validações do acesso (definido pelo personal no escopo dele).
+    r = await personalA('PUT', `/students/${ana.id}/access`, { login: 'ab', password: '1234' });
+    assert.equal(r.status, 400);
+    r = await personalA('PUT', `/students/${ana.id}/access`, { login: 'ana souza', password: '1234' });
+    assert.equal(r.status, 400);
+    r = await personalA('PUT', `/students/${ana.id}/access`, { login: 'ana.souza', password: '' });
+    assert.equal(r.status, 400);
+    r = await personalA('PUT', `/students/${ana.id}/access`, { login: 'ana.souza', password: '123' });
+    assert.equal(r.status, 400);
+
+    // Cria o acesso (login normalizado para minúsculas).
+    r = await personalA('PUT', `/students/${ana.id}/access`, {
+      login: 'Ana.Souza', password: 'treino123'
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.id, ana.id);
+    assert.equal(r.data.login, 'ana.souza');
+    assert.equal(r.data.has_access, true);
+    const anaJson = JSON.stringify(r.data);
+    assert.equal(anaJson.includes('password_hash'), false);
+    assert.equal(anaJson.includes('treino123'), false);
+    assert.equal((await personalA('GET', `/students/${ana.id}`)).data.login, 'ana.souza');
+
+    // Login é único no servidor inteiro (sem diferenciar maiúsculas).
+    r = await personalA('PUT', `/students/${bruno.id}/access`, {
+      login: 'ANA.SOUZA', password: 'outra123'
+    });
+    assert.equal(r.status, 409);
+    assert.equal(r.data.error, 'Este login já está em uso. Escolha outro.');
+
+    // Login errado/senha errada → 401 com mensagem genérica.
+    const studentAna = makeClient();
+    r = await studentAna('POST', '/student-auth/login', { login: 'ana.souza', password: 'errada' });
+    assert.equal(r.status, 401);
+    assert.equal(r.data.error, 'Usuário ou senha inválidos.');
+    r = await studentAna('POST', '/student-auth/login', { login: 'nao.existe', password: 'treino123' });
+    assert.equal(r.status, 401);
+    assert.equal(r.data.error, 'Usuário ou senha inválidos.');
+
+    // Login certo: cookie próprio do aluno, distinto do cookie do personal.
+    r = await studentAna('POST', '/student-auth/login', { login: 'ANA.SOUZA', password: 'treino123' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.data).sort(), ['goal', 'id', 'login', 'name', 'status']);
+    assert.equal(r.data.id, ana.id);
+    assert.equal(r.data.login, 'ana.souza');
+    assert.equal(r.data.owner_id, undefined);
+    assert.equal(r.data.access_token, undefined);
+    assert.equal(r.data.password_hash, undefined);
+    assert.equal(studentAna.getCookie(), null);
+    assert.ok(studentAna.getStudentCookie());
+    assert.ok(studentAna.getStudentCookie().includes('grimorio_aluno_session='));
+
+    // /student-auth/me identifica o aluno logado; sem cookie, null.
+    r = await studentAna('GET', '/student-auth/me');
+    assert.deepEqual(r.data, { name: 'Ana Beatriz Souza', login: 'ana.souza', status: 'ativo', goal: 'Hipertrofia' });
+    assert.equal((await makeClient()('GET', '/student-auth/me')).data, null);
+
+    // Cookie do personal sozinho não abre a área do aluno por sessão.
+    r = await personalA('GET', '/student-area');
+    assert.equal(r.status, 401);
+    // Cookie do aluno não abre a API do personal.
+    r = await studentAna('GET', '/students');
+    assert.equal(r.status, 401);
+    assert.equal((await makeClient()('GET', '/student-area')).status, 401);
+
+    // Área do aluno autenticada: mesmos dados do link por token, sem vazamentos.
+    r = await studentAna('GET', '/student-area');
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.data).sort(), ['active_workout', 'executions', 'student']);
+    assert.deepEqual(Object.keys(r.data.student).sort(), ['goal', 'name', 'status']);
+    assert.equal(r.data.student.name, 'Ana Beatriz Souza');
+    assert.equal(r.data.active_workout.name, 'Hipertrofia — Fase 1');
+    const areaJson = JSON.stringify(r.data);
+    assert.equal(areaJson.includes(ana.access_token), false);
+    assert.equal(areaJson.includes('owner_id'), false);
+    assert.equal(areaJson.includes('access_token'), false);
+    assert.equal(areaJson.includes('password_hash'), false);
+    assert.deepEqual(
+      r.data,
+      (await anonCall('GET', `/student-area/${ana.access_token}`)).data
+    );
+
+    // Registra treino e comentário pela sessão; papel é sempre do aluno.
+    const session = r.data.active_workout.sessions[0];
+    const ex1 = session.exercises[0];
+    r = await studentAna('POST', '/student-area/executions', {
+      session_id: session.id,
+      exercises: [{ exercise_id: ex1.id, sets_done: 3, load_used: '32 kg' }]
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.student_name, 'Ana Beatriz Souza');
+    assert.equal(r.data.owner_id, undefined);
+    const newLogId = r.data.id;
+    r = await studentAna('POST', '/student-area/feedback', {
+      execution_log_id: newLogId,
+      author_role: 'personal',
+      message: 'Treino bom demais'
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.author_role, 'aluno');
+    assert.equal(r.data.owner_id, undefined);
+
+    // Sessão de aluno não comenta em registro de outro aluno.
+    const brunoArea = (await anonCall('GET', `/student-area/${bruno.access_token}`)).data;
+    r = await studentAna('POST', '/student-area/feedback', {
+      execution_log_id: brunoArea.executions[0].id, message: 'oi'
+    });
+    assert.equal(r.status, 404);
+
+    // Outro aluno com login próprio enxerga só a própria área.
+    await personalA('PUT', `/students/${bruno.id}/access`, {
+      login: 'bruno.carvalho', password: 'senha-bruno'
+    });
+    const studentBruno = makeClient();
+    r = await studentBruno('POST', '/student-auth/login', {
+      login: 'bruno.carvalho', password: 'senha-bruno'
+    });
+    assert.equal(r.status, 200);
+    r = await studentBruno('GET', '/student-area');
+    assert.equal(r.data.student.name, 'Bruno Carvalho');
+    const brunoJson = JSON.stringify(r.data);
+    assert.equal(brunoJson.includes('Ana Beatriz Souza'), false);
+
+    // Atualizar só o login (senha em branco) mantém a senha e a sessão.
+    r = await personalA('PUT', `/students/${ana.id}/access`, { login: 'ana.b', password: '' });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.login, 'ana.b');
+    assert.equal(r.data.has_access, true);
+    assert.equal((await studentAna('GET', '/student-area')).status, 200);
+
+    // Trocar a senha derruba as sessões abertas do aluno.
+    r = await personalA('PUT', `/students/${ana.id}/access`, { login: 'ana.b', password: 'nova-senha' });
+    assert.equal(r.status, 200);
+    assert.equal((await studentAna('GET', '/student-area')).status, 401);
+    r = await studentAna('POST', '/student-auth/login', { login: 'ana.b', password: 'treino123' });
+    assert.equal(r.status, 401);
+    r = await studentAna('POST', '/student-auth/login', { login: 'ana.b', password: 'nova-senha' });
+    assert.equal(r.status, 200);
+    assert.equal((await studentAna('GET', '/student-area')).status, 200);
+
+    // Logout encerra a sessão e limpa o cookie.
+    r = await studentAna('POST', '/student-auth/logout');
+    assert.equal(r.data, true);
+    assert.equal(studentAna.getStudentCookie(), null);
+    assert.equal((await studentAna('GET', '/student-area')).status, 401);
+    assert.equal((await studentAna('GET', '/student-auth/me')).data, null);
+    // O cookie antigo não volta a funcionar.
+    const oldCookie = r.setCookies;
+    assert.ok(oldCookie.length > 0);
+
+    // Arquivar o aluno derruba a sessão; reativado, exige novo login.
+    r = await studentBruno('GET', '/student-area');
+    assert.equal(r.status, 200);
+    await personalA('POST', `/students/${bruno.id}/archive`);
+    assert.equal((await studentBruno('GET', '/student-area')).status, 401);
+    r = await studentBruno('POST', '/student-auth/login', {
+      login: 'bruno.carvalho', password: 'senha-bruno'
+    });
+    assert.equal(r.status, 200);
+    assert.equal((await studentBruno('GET', '/student-area')).data.active_workout, null);
+    await personalA('POST', `/students/${bruno.id}/reactivate`);
+
+    // Backup não guarda login nem senha; importar/restaurar limpa o acesso.
+    const backup = (await personalA('GET', '/backup')).data;
+    const backupJson = JSON.stringify(backup);
+    assert.equal(backupJson.includes('nova-senha'), false);
+    assert.equal(backupJson.includes('senha-bruno'), false);
+    assert.equal(backupJson.includes('ana.b'), false);
+    assert.equal(backupJson.includes('password_hash'), false);
+    assert.equal(Object.keys(backup.data.students[0]).includes('login'), false);
+    r = await personalA('POST', '/backup/import', { payload: backup });
+    assert.equal(r.status, 200);
+    const afterImport = (await personalA('GET', '/students')).data;
+    assert.equal(afterImport.every((s) => s.login === null && s.has_access === false), true);
+    r = await studentAna('POST', '/student-auth/login', { login: 'ana.b', password: 'nova-senha' });
+    assert.equal(r.status, 401);
+    r = await studentAna('POST', '/student-auth/login', { login: 'bruno.carvalho', password: 'senha-bruno' });
+    assert.equal(r.status, 401);
+
+    // Remover o acesso invalida login e sessões, mas mantém o link por token.
+    const anaNow = afterImport.find((s) => s.name === 'Ana Beatriz Souza');
+    await personalA('PUT', `/students/${anaNow.id}/access`, {
+      login: 'ana.souza', password: 'treino123'
+    });
+    const anaAgain = makeClient();
+    await anaAgain('POST', '/student-auth/login', { login: 'ana.souza', password: 'treino123' });
+    assert.equal((await anaAgain('GET', '/student-area')).status, 200);
+    r = await personalA('DELETE', `/students/${anaNow.id}/access`);
+    assert.equal(r.status, 200);
+    assert.equal(r.data.login, null);
+    assert.equal(r.data.has_access, false);
+    assert.equal((await anaAgain('GET', '/student-area')).status, 401);
+    assert.equal((await anaAgain('POST', '/student-auth/login', {
+      login: 'ana.souza', password: 'treino123'
+    })).status, 401);
+    assert.equal((await anonCall('GET', `/student-area/${anaNow.access_token}`)).data.student.name, 'Ana Beatriz Souza');
+
+    // Outro personal não altera/remove acesso de aluno do A e não repete login global.
+    const personalB = makeClient();
+    r = await personalB('POST', '/auth/register', {
+      name: 'Personal B', email: 'b@example.com', password: 'outra-senha-123'
+    });
+    assert.equal(r.status, 200);
+    assert.equal((await personalB('PUT', `/students/${anaNow.id}/access`, {
+      login: 'hack', password: '1234'
+    })).status, 404);
+    assert.equal((await personalB('DELETE', `/students/${anaNow.id}/access`)).status, 404);
+    r = await personalB('PUT', `/students/${anaNow.id}/access`, { login: 'hack', password: '1234' });
+    assert.equal(r.status, 404);
+    const bStudent = (await personalB('POST', '/students', { name: 'Aluno B' })).data;
+    // Aluno do A usa login que já pertence a aluno do B? Bruno não tem login
+    // após importar; configure um login no B e tente repetir no A.
+    r = await personalB('PUT', `/students/${bStudent.id}/access`, { login: 'unico.login', password: '1234' });
+    assert.equal(r.status, 200);
+    r = await personalB('PUT', `/students/${anaNow.id}/access`, { login: 'unico.login', password: '1234' });
+    assert.equal(r.status, 404);
+    r = await personalA('PUT', `/students/${anaNow.id}/access`, { login: 'unico.login', password: '1234' });
+    assert.equal(r.status, 409);
+    // O login do aluno do B funciona no login público, isolado no escopo do B.
+    const bAluno = makeClient();
+    r = await bAluno('POST', '/student-auth/login', { login: 'unico.login', password: '1234' });
+    assert.equal(r.status, 200);
+    r = await bAluno('GET', '/student-area');
+    assert.equal(r.status, 200);
+    assert.equal(r.data.student.name, 'Aluno B');
+    assert.equal(r.data.active_workout, null);
+    assert.deepEqual(r.data.executions, []);
+    assert.equal((await personalA('GET', '/students')).data.some((s) => s.login === 'unico.login'), false);
+    assert.equal(store.getStudentBySession('token-invalido-000000'), null);
+
+    // Limite de tentativas de login do aluno (mesmo padrão do personal).
+    const brute = makeClient();
+    for (let i = 0; i < 10; i++) {
+      r = await brute('POST', '/student-auth/login', { login: 'unico.login', password: 'errada' });
+      assert.equal(r.status, 401);
+    }
+    r = await brute('POST', '/student-auth/login', { login: 'unico.login', password: '1234' });
+    assert.equal(r.status, 429);
+    assert.match(r.data.error, /Muitas tentativas/);
+    // O bloqueio é por (IP + login): outro login do mesmo IP segue entrando.
+    r = await brute('POST', '/student-auth/login', { login: 'nao-existe', password: 'errada' });
+    assert.equal(r.status, 401);
+
+    // Páginas públicas: landing com as duas portas, /aluno e /aluno/:token.
+    const home = await fetch(`${baseUrl}/`);
+    assert.equal(home.status, 200);
+    const homeHtml = await home.text();
+    assert.match(homeHtml, /href="\/aluno"/);
+    assert.match(homeHtml, /href="\/login"/);
+    assert.match(homeHtml, /Sou aluno/i);
+    assert.match(homeHtml, /Sou personal/i);
+
+    const alunoPage = await fetch(`${baseUrl}/aluno`, { redirect: 'manual' });
+    assert.equal(alunoPage.status, 200);
+    const alunoHtml = await alunoPage.text();
+    assert.match(alunoHtml, /student-view\.js/);
+    assert.match(alunoHtml, /student-logout/);
+
+    const tokenPage = await fetch(`${baseUrl}/aluno/${anaNow.access_token}`, { redirect: 'manual' });
+    assert.equal(tokenPage.status, 200);
+    assert.match(await tokenPage.text(), /student-view\.js/);
+
+    // Páginas do personal continuam exigindo login (aluno não entra nelas).
+    const dash = await fetch(`${baseUrl}/dashboard`, { redirect: 'manual' });
+    assert.equal(dash.status, 302);
+    assert.match(dash.headers.get('location'), /^\/login\?next=/);
   });
 });

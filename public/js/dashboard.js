@@ -315,8 +315,10 @@ function render(data) {
     {
       label: 'Aguardando resposta',
       value: awaitingThreads.length,
+      // Conta só conversas cuja última mensagem é do aluno (não usa o
+      // total de comentários dos últimos 7 dias, que era outra métrica).
       hint: awaitingThreads.length
-        ? `${plural(summary.recent_comments, 'comentário de aluno', 'comentários de alunos')} em 7 dias`
+        ? `${plural(awaitingThreads.length, 'mensagem de aluno', 'mensagens de alunos')} para responder`
         : 'Tudo respondido',
       icon: 'comment',
       href: '/comments?filtro=aguardando',

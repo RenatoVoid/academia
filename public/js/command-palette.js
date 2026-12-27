@@ -85,8 +85,8 @@ const ACTION_ITEMS = [
 const PAGE_ITEMS = [
   {
     group: 'Páginas',
-    label: 'Dashboard',
-    hint: 'Visão geral dos alunos',
+    label: 'Visão geral',
+    hint: 'Resumo dos alunos',
     href: '/dashboard',
     keywords: 'dashboard inicio painel visao geral resumo'
   },

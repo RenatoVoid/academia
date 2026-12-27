@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Grimório — treino acompanhado de perto</title>
+  <meta name="description" content="Grimório: o personal trainer monta o treino e acompanha cada aluno de perto. Alunos entram com usuário e senha; personais, com e-mail e senha.">
+  <meta name="theme-color" content="#0A0A0D">
+  <link rel="icon" type="image/svg+xml" href="/assets/grimorio.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/design-system.css">
+  <link rel="stylesheet" href="/css/layout.css">
+</head>
+<body data-page="home" class="home-page">
+  <main class="home-shell">
+    <header class="home-hero">
+      <a class="home-hero__brand" href="/" aria-label="Grimório — página inicial">
+        <img src="/assets/grimorio.svg" alt="" width="64" height="64">
+        <span class="home-hero__name">Grimório</span>
+      </a>
+      <p class="home-hero__tagline">
+        Seu treino nas mãos de quem acompanha de perto. Escolha como você entra.
+      </p>
+    </header>
+
+    <nav class="home-doors" aria-label="Escolha seu tipo de acesso">
+      <!-- Porta do aluno: login (usuário + senha) criados pelo personal -->
+      <a class="home-door home-door--student" href="/aluno">
+        <span class="home-door__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3 9v6"/><path d="M21 9v6"/><path d="M6.5 12h11"/>
+          </svg>
+        </span>
+        <span class="home-door__eyebrow">Aluno</span>
+        <span class="home-door__title">Sou aluno</span>
+        <span class="home-door__text">
+          Veja o treino que seu personal montou, marque as séries feitas e converse com ele.
+        </span>
+        <span class="home-door__cta">
+          Entrar na minha área
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>
+          </svg>
+        </span>
+      </a>
+
+      <!-- Porta do personal/professor: login existente por e-mail e senha -->
+      <a class="home-door home-door--trainer" href="/login">
+        <span class="home-door__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </span>
+        <span class="home-door__eyebrow">Personal / Professor</span>
+        <span class="home-door__title">Sou personal</span>
+        <span class="home-door__text">
+          Monte treinos, crie o acesso dos seus alunos e acompanhe os registros e comentários.
+        </span>
+        <span class="home-door__cta">
+          Entrar no painel
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>
+          </svg>
+        </span>
+      </a>
+    </nav>
+
+    <p class="home-foot">
+      Recebeu um link individual do seu personal? <a href="/aluno">Abra a página do aluno</a> e use o link enviado.
+    </p>
+  </main>
+</body>
+</html>

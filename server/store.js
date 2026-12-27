@@ -7,8 +7,11 @@
 //    legado da fase sem login;
 //  - domínio do personal: cada usuário tem seu próprio espaço
 //    isolado por owner_id (store.forOwner(userId));
-//  - área pública do aluno: acesso somente pelo access_token
-//    individual do aluno (sem login, escopo restrito a ele).
+//  - área do aluno: dois jeitos de entrar, ambos com escopo restrito
+//    ao próprio aluno — login/senha definidos pelo personal
+//    (student_sessions) ou link individual por access_token;
+//  - escopo do aluno: monta a área do aluno (treino ativo, histórico)
+//    sem nunca expor owner_id, token nem senha.
 //
 // - Banco: SQLite embutido do Node (node:sqlite), arquivo em /data.
 // - IDs: contadores globais em `meta` (nunca reutilizam ids de
@@ -125,7 +128,17 @@ const SCHEMA = `
     notes TEXT,
     status TEXT NOT NULL DEFAULT 'ativo',
     last_workout_days_ago INTEGER,
-    access_token TEXT
+    access_token TEXT,
+    login TEXT,
+    password_hash TEXT
+  );
+
+  -- Sessões do aluno (login próprio), separadas das sessões do personal.
+  CREATE TABLE IF NOT EXISTS student_sessions (
+    token_hash TEXT PRIMARY KEY,
+    student_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS workouts (
@@ -190,6 +203,7 @@ const SCHEMA = `
 
   CREATE INDEX IF NOT EXISTS idx_students_owner ON students (owner_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
+  CREATE INDEX IF NOT EXISTS idx_student_sessions_student ON student_sessions (student_id);
   CREATE INDEX IF NOT EXISTS idx_workouts_owner ON workouts (owner_id, student_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_workout ON workout_sessions (workout_id);
   CREATE INDEX IF NOT EXISTS idx_exercises_session ON exercises (session_id);
@@ -229,7 +243,10 @@ const mapStudent = (r) => (r ? {
   notes: r.notes,
   status: r.status,
   last_workout_days_ago: r.last_workout_days_ago,
-  access_token: r.access_token
+  access_token: r.access_token,
+  // Credenciais nunca saem daqui: só o login (para exibir) e se há acesso.
+  login: r.login ?? null,
+  has_access: Boolean(r.login && r.password_hash)
 } : null);
 
 const mapWorkout = (r) => (r ? {
@@ -356,7 +373,16 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
   if (!tableColumns('students').includes('access_token')) {
     db.exec('ALTER TABLE students ADD COLUMN access_token TEXT');
   }
+  if (!tableColumns('students').includes('login')) {
+    db.exec('ALTER TABLE students ADD COLUMN login TEXT');
+  }
+  if (!tableColumns('students').includes('password_hash')) {
+    db.exec('ALTER TABLE students ADD COLUMN password_hash TEXT');
+  }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_token ON students (access_token);');
+  // Login do aluno é único no servidor inteiro (o aluno entra só com
+  // usuário + senha, sem precisar escolher o personal). NULLs são livres.
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_login ON students (login);');
 
   /* ---------- Meta + contadores globais de id ---------- */
 
@@ -419,6 +445,50 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     });
   };
   backfillStudentTokens();
+
+  /* ---------- Credenciais do aluno (definidas pelo personal) ---------- */
+
+  const normalizeStudentLogin = (value) => clean(value)?.toLowerCase() || '';
+
+  // Login simples de digitar: 3 a 30 chars, sem acento nem espaço.
+  const STUDENT_LOGIN_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+
+  const validateStudentLogin = (value) => {
+    const login = normalizeStudentLogin(value);
+    if (!login) fail('Informe um login para o aluno.');
+    if (!STUDENT_LOGIN_RE.test(login)) {
+      fail('O login deve ter de 3 a 30 caracteres: letras sem acento, números, ponto, hífen ou sublinhado.');
+    }
+    return login;
+  };
+
+  const validateStudentPassword = (value) => {
+    const password = value == null ? '' : String(value);
+    if (password.length < 4) fail('A senha do aluno deve ter pelo menos 4 caracteres.');
+    if (password.length > 100) fail('Senha do aluno muito longa (máx. 100).');
+    return password;
+  };
+
+  // Sessão do aluno: token opaco no cookie, só o hash fica no banco.
+  const revokeStudentSessions = (studentId) => {
+    db.prepare('DELETE FROM student_sessions WHERE student_id = ?').run(Number(studentId));
+  };
+
+  const publicStudent = (row) => (row ? {
+    name: row.name,
+    login: row.login,
+    status: row.status,
+    goal: row.goal
+  } : null);
+
+  // Resolve a linha do aluno a partir do cookie de sessão (ou null).
+  const studentBySession = (token) => {
+    if (typeof token !== 'string' || token.length < 20) return null;
+    return db.prepare(
+      'SELECT s.* FROM student_sessions ss JOIN students s ON s.id = ss.student_id ' +
+      'WHERE ss.token_hash = ? AND ss.expires_at > ?'
+    ).get(hashToken(token), nowIso()) || null;
+  };
 
   /* ============================================================
      ESCOPO DE UM DONO (personal trainer autenticado)
@@ -600,8 +670,12 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     function archiveStudent(id) {
       const s = findStudent(id);
       if (!s) notFound('Aluno não encontrado.');
-      db.prepare('UPDATE students SET status = ? WHERE id = ? AND owner_id = ?')
-        .run('inativo', s.id, ownerId);
+      tx(() => {
+        db.prepare('UPDATE students SET status = ? WHERE id = ? AND owner_id = ?')
+          .run('inativo', s.id, ownerId);
+        // Derruba sessões abertas do aluno ao pausar o acompanhamento.
+        revokeStudentSessions(s.id);
+      });
       return mapStudent(findStudent(s.id));
     }
 
@@ -619,6 +693,48 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
       if (!s) notFound('Aluno não encontrado.');
       db.prepare('UPDATE students SET access_token = ? WHERE id = ? AND owner_id = ?')
         .run(generateAccessToken(), s.id, ownerId);
+      return mapStudent(findStudent(s.id));
+    }
+
+    // Cria ou altera o login do aluno. Senha em branco mantém a atual
+    // (quando já existe); senha nova derruba as sessões abertas do aluno.
+    function setStudentAccess(id, data = {}) {
+      const s = findStudent(id);
+      if (!s) notFound('Aluno não encontrado.');
+
+      const login = validateStudentLogin(
+        data.login !== undefined && data.login !== null && String(data.login).trim() !== ''
+          ? data.login
+          : s.login
+      );
+      const rawPassword = data.password == null ? '' : String(data.password);
+      if (!s.password_hash && rawPassword === '') {
+        fail('Defina uma senha para o aluno.');
+      }
+      if (rawPassword !== '') validateStudentPassword(rawPassword);
+
+      return tx(() => {
+        const taken = db.prepare('SELECT id FROM students WHERE login = ? AND id != ?')
+          .get(login, s.id);
+        if (taken) fail('Este login já está em uso. Escolha outro.', 409);
+
+        const passwordChanged = rawPassword !== '';
+        db.prepare('UPDATE students SET login = ?, password_hash = ? WHERE id = ? AND owner_id = ?')
+          .run(login, passwordChanged ? hashPassword(rawPassword) : s.password_hash, s.id, ownerId);
+        if (passwordChanged) revokeStudentSessions(s.id);
+        return mapStudent(findStudent(s.id));
+      });
+    }
+
+    // Remove o login do aluno (o link individual continua funcionando).
+    function removeStudentAccess(id) {
+      const s = findStudent(id);
+      if (!s) notFound('Aluno não encontrado.');
+      tx(() => {
+        db.prepare('UPDATE students SET login = NULL, password_hash = NULL WHERE id = ? AND owner_id = ?')
+          .run(s.id, ownerId);
+        revokeStudentSessions(s.id);
+      });
       return mapStudent(findStudent(s.id));
     }
 
@@ -669,8 +785,14 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     /* ---------- Snapshot / backup ---------- */
 
     function buildSnapshot() {
+      // Credenciais do aluno (login/senha) nunca vão no backup: o arquivo
+      // guarda só os dados de treino; restaurar exige definir o acesso de novo.
       const students = db.prepare('SELECT * FROM students WHERE owner_id = ? ORDER BY id ASC')
-        .all(ownerId).map(mapStudent);
+        .all(ownerId)
+        .map((row) => {
+          const { login, has_access, ...safe } = mapStudent(row);
+          return safe;
+        });
       const workouts = db.prepare('SELECT * FROM workouts WHERE owner_id = ? ORDER BY id ASC')
         .all(ownerId).map(mapWorkout);
       const workoutSessions = db.prepare('SELECT * FROM workout_sessions WHERE owner_id = ? ORDER BY id ASC')
@@ -709,6 +831,10 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
 
     // Apaga somente os dados deste dono (outros donos ficam intactos).
     function clearAll() {
+      db.prepare(
+        'DELETE FROM student_sessions WHERE student_id IN ' +
+        '(SELECT id FROM students WHERE owner_id = ?)'
+      ).run(ownerId);
       db.prepare('DELETE FROM feedback WHERE owner_id = ?').run(ownerId);
       db.prepare(
         'DELETE FROM execution_exercises WHERE execution_log_id IN ' +
@@ -1510,6 +1636,8 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
       archiveStudent,
       reactivateStudent,
       rotateStudentToken,
+      setStudentAccess,
+      removeStudentAccess,
       // Dashboard
       getDashboardSummary,
       // Perfil
@@ -1689,8 +1817,53 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
   }
 
   /* ============================================================
-     ÁREA PÚBLICA DO ALUNO (acesso só pelo token individual)
+     ÁREA DO ALUNO (login próprio OU link individual por token)
      ============================================================ */
+
+  // Autentica o aluno com o login definido pelo personal.
+  function studentAuthenticate(login, password) {
+    const cleanLogin = normalizeStudentLogin(login);
+    const pass = password == null ? '' : String(password);
+    const row = cleanLogin
+      ? db.prepare('SELECT * FROM students WHERE login = ?').get(cleanLogin)
+      : null;
+
+    if (!row || !row.password_hash) {
+      verifyPassword(pass, DUMMY_PASSWORD_HASH); // iguala o custo do caminho de erro
+      fail('Usuário ou senha inválidos.', 401);
+    }
+    if (!verifyPassword(pass, row.password_hash)) {
+      fail('Usuário ou senha inválidos.', 401);
+    }
+    return { id: row.id, ...publicStudent(row) };
+  }
+
+  // Sessão do aluno: cookie próprio, separado da sessão do personal.
+  function createStudentSession(studentId) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = hashToken(token);
+    const created = nowIso();
+    const expires = new Date(now().getTime() + SESSION_TTL_MS).toISOString();
+    tx(() => {
+      db.prepare('DELETE FROM student_sessions WHERE expires_at <= ?').run(created);
+      db.prepare(
+        'INSERT INTO student_sessions (token_hash, student_id, created_at, expires_at) VALUES (?, ?, ?, ?)'
+      ).run(tokenHash, Number(studentId), created, expires);
+    });
+    return { token, expiresAt: expires, maxAgeMs: SESSION_TTL_MS };
+  }
+
+  function deleteStudentSession(token) {
+    if (typeof token !== 'string' || !token) return false;
+    db.prepare('DELETE FROM student_sessions WHERE token_hash = ?').run(hashToken(token));
+    return true;
+  }
+
+  // Aluno logado pela sessão (sem id interno nem dados do dono).
+  function getStudentBySession(token) {
+    const row = studentBySession(token);
+    return row ? publicStudent(row) : null;
+  }
 
   function studentByToken(token) {
     if (typeof token !== 'string' || token.length < 16 || token.length > 200) return null;
@@ -1709,12 +1882,9 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     return out;
   }
 
-  // Devolve null para link inválido/substituído. Aluno inativo recebe
-  // apenas nome/goal/status (sem treino nem histórico).
-  function getStudentArea(token) {
-    const student = studentByToken(token);
-    if (!student) return null;
-
+  // Monta a área do aluno (treino ativo + histórico). Aluno inativo
+  // recebe apenas nome/goal/status (sem treino nem histórico).
+  function studentAreaForRow(student) {
     const active = student.status === 'ativo';
     const scope = forOwner(student.owner_id);
     return stripOwner({
@@ -1724,9 +1894,17 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     });
   }
 
-  function submitExecutionByToken(token, data = {}) {
+  function getStudentArea(token) {
     const student = studentByToken(token);
-    if (!student) notFound('Link inválido ou expirado. Peça um novo link ao seu personal.');
+    return student ? studentAreaForRow(student) : null;
+  }
+
+  function getStudentAreaBySession(token) {
+    const student = studentBySession(token);
+    return student ? studentAreaForRow(student) : null;
+  }
+
+  function submitExecutionForRow(student, data = {}) {
     if (student.status !== 'ativo') {
       fail('A área do aluno está indisponível (aluno inativo).');
     }
@@ -1743,9 +1921,7 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     }));
   }
 
-  function addFeedbackByToken(token, data = {}) {
-    const student = studentByToken(token);
-    if (!student) notFound('Link inválido ou expirado. Peça um novo link ao seu personal.');
+  function addFeedbackForRow(student, data = {}) {
     if (student.status !== 'ativo') {
       fail('A área do aluno está indisponível (aluno inativo).');
     }
@@ -1766,8 +1942,32 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     }));
   }
 
+  function submitExecutionByToken(token, data = {}) {
+    const student = studentByToken(token);
+    if (!student) notFound('Link inválido ou expirado. Peça um novo link ao seu personal.');
+    return submitExecutionForRow(student, data);
+  }
+
+  function addFeedbackByToken(token, data = {}) {
+    const student = studentByToken(token);
+    if (!student) notFound('Link inválido ou expirado. Peça um novo link ao seu personal.');
+    return addFeedbackForRow(student, data);
+  }
+
+  function submitExecutionBySession(token, data = {}) {
+    const student = studentBySession(token);
+    if (!student) fail('Entre para continuar.', 401);
+    return submitExecutionForRow(student, data);
+  }
+
+  function addFeedbackBySession(token, data = {}) {
+    const student = studentBySession(token);
+    if (!student) fail('Entre para continuar.', 401);
+    return addFeedbackForRow(student, data);
+  }
+
   return {
-    // Contas/sessões
+    // Contas/sessões do personal
     getAuthStatus,
     createUser,
     authenticate,
@@ -1776,10 +1976,18 @@ function createStore({ filename = process.env.GRIMORIO_DB || DEFAULT_DB_FILE, no
     deleteSession,
     // Escopo autenticado do personal
     forOwner,
-    // Área pública do aluno
+    // Login/sessão do aluno
+    studentAuthenticate,
+    createStudentSession,
+    deleteStudentSession,
+    getStudentBySession,
+    // Área do aluno (por sessão ou por link individual)
     getStudentArea,
+    getStudentAreaBySession,
     submitExecutionByToken,
     addFeedbackByToken,
+    submitExecutionBySession,
+    addFeedbackBySession,
     // Infra
     close: () => db.close()
   };

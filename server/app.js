@@ -3,10 +3,12 @@
 // ------------------------------------------------------------
 // - /api: API REST (server/api.js) sobre o store SQLite.
 // - Estáticos: arquivos de /public (css, js, assets, pages).
-// - /login e /register: página de acesso (redireciona para
+// - /: página de entrada com as duas portas (aluno × personal).
+// - /login e /register: acesso do personal (redireciona para
 //   /dashboard se a sessão já for válida).
-// - /aluno/:token: área pública do aluno (sem login, escopo do
-//   token; a própria página lê o token da URL).
+// - /aluno: login do aluno (usuário + senha definidos pelo personal);
+//   com sessão de aluno válida, a própria página abre a área dele.
+// - /aluno/:token: área do aluno por link individual (sem login).
 // - Páginas do personal: exigem sessão; sem ela, 302 para /login.
 // - Fallback: rotas sem extensão servem index.html (que vai para
 //   /dashboard → /login se não houver sessão).
@@ -81,6 +83,12 @@ function createApp({ store, publicDir = path.join(__dirname, '..', 'public') } =
   // API REST
   app.use('/api', createApiRouter(store));
 
+  /* ---------- Página de entrada (antes dos estáticos) ---------- */
+  // "/" precisa vir antes do express.static, senão ele serve o index.html.
+  app.get('/', (req, res) => {
+    res.sendFile(path.join(publicDir, 'pages', 'home.html'));
+  });
+
   // Estáticos (css, js, assets, index.html na raiz e arquivos em /pages)
   app.use(
     express.static(publicDir, {
@@ -107,10 +115,14 @@ function createApp({ store, publicDir = path.join(__dirname, '..', 'public') } =
   app.get('/login', sendAuthPage);
   app.get('/register', sendAuthPage);
 
-  // Área do aluno por link individual (token validado na API).
-  app.get('/aluno/:token', (req, res) => {
+  // Login do aluno e área do aluno (a página decide pelo cookie/TTL).
+  const sendStudentPage = (req, res) => {
     res.sendFile(path.join(publicDir, 'pages', 'student-view.html'));
-  });
+  };
+  app.get('/aluno', sendStudentPage);
+
+  // Área do aluno por link individual (token validado na API).
+  app.get('/aluno/:token', sendStudentPage);
 
   /* ---------- Páginas protegidas do personal ---------- */
 
